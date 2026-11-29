@@ -386,7 +386,6 @@ DarkMode.CharacterBorderAtlases = {
 	["UI-Character-Info-GearSlot"] = true,
 	["common-framedivider"] = true,
 	["common-sidetab"] = true,
-	["common-sidetab-hover"] = true,
 	["spellbook-Tab-Frame-C60"] = true,
 }
 
