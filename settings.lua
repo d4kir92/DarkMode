@@ -447,6 +447,7 @@ local function DMBuildElementList()
 		dmSettings:AddDropdown({
 			["label"] = "LID_" .. key,
 			["search"] = key,
+			["added"] = key ~= "PLAYERDRAGON" and "2026-12-01" or nil,
 			["value"] = DarkMode:DMGV(key, 1),
 			["width"] = DMDROPDOWNWIDTH,
 			["choices"] = {
