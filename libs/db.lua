@@ -63,13 +63,14 @@ function DarkMode:GetTab(from)
 		return {}
 	end
 
-	if DMTAB["PROFILES"][DarkMode:GetCP(from)] == nil then
+	local tab = DMTAB["PROFILES"][DarkMode:GetCP(from)]
+	if tab == nil then
 		DarkMode:MSG("[GetTab] Get Profile Tab to early", from)
 
 		return {}
 	end
 
-	return DMTAB["PROFILES"][DarkMode:GetCP(from)]
+	return tab
 end
 
 function DarkMode:SetEnabled(element, value)
@@ -115,12 +116,16 @@ function DarkMode:IsEnabled(element, value)
 		return false
 	end
 
-	DarkMode:GetTab("IsEnabled")["ELES"]["OPTIONS"][element] = DarkMode:GetTab()["ELES"]["OPTIONS"][element] or {}
-	if DarkMode:GetTab("IsEnabled")["ELES"]["OPTIONS"][element]["ENABLED"] == nil then
-		DarkMode:GetTab("IsEnabled")["ELES"]["OPTIONS"][element]["ENABLED"] = value
+	local options = DarkMode:GetTab("IsEnabled")["ELES"]["OPTIONS"]
+	local entry = options[element]
+	if entry == nil then
+		entry = {}
+		options[element] = entry
 	end
 
-	return DarkMode:GetTab("IsEnabled")["ELES"]["OPTIONS"][element]["ENABLED"]
+	if entry["ENABLED"] == nil then entry["ENABLED"] = value end
+
+	return entry["ENABLED"]
 end
 
 function DarkMode:GetElePoint(key)

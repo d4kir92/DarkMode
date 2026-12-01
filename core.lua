@@ -10,10 +10,15 @@ function DarkMode:Debug(num, msg, ...)
 	if debug > 0 and debug == num or debug == 11 then DarkMode:DEB("[" .. debug .. "]", msg, ...) end
 end
 
+local function DMCallIsForbidden(obj)
+	return obj.IsForbidden and obj:IsForbidden()
+end
+
 function DarkMode:IsForbidden(obj)
 	if obj == nil then return false end
-	if type(obj) ~= "table" and type(obj) ~= "userdata" then return false end
-	local ok, forbidden = pcall(function() return obj.IsForbidden and obj:IsForbidden() end)
+	local kind = type(obj)
+	if kind ~= "table" and kind ~= "userdata" then return false end
+	local ok, forbidden = pcall(DMCallIsForbidden, obj)
 	if not ok then return true end
 	return forbidden == true
 end
