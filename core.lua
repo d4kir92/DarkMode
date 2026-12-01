@@ -1119,6 +1119,7 @@ function DarkMode:SearchAddons(from)
 	end
 
 	lastAddonsSearch = GetTime() + searchAddonsDelay
+	local started = debugprofilestop()
 	local c = 0
 	local AuctionatorAHTabsContainer = getglobal("AuctionatorAHTabsContainer")
 	local AuctionatorShoppingFrame = getglobal("AuctionatorShoppingFrame")
@@ -1151,8 +1152,8 @@ function DarkMode:SearchAddons(from)
 		local baseFrame = DarkMode:GetFrameByName(name)
 		if baseFrame then
 			c = c + 1
-			if c >= 30 then
-				DarkMode:After(0.21, function() DarkMode:SearchAddons("RETRY1" .. from) end, "Reached Limit Addon")
+			if c >= 30 or (c > 1 and debugprofilestop() - started > 6) then
+				DarkMode:After(searchAddonsDelay + 0.02, function() DarkMode:SearchAddons("RETRY1") end, "Reached Limit Addon")
 				return
 			end
 
@@ -1182,8 +1183,8 @@ function DarkMode:SearchAddons(from)
 	for index, name in pairs(DarkMode:GetUiAddonsTable()) do
 		if DarkMode:GetFrameByName(name) then
 			c = c + 1
-			if c >= 30 then
-				DarkMode:After(0.22, function() DarkMode:SearchAddons("RETRY2" .. from) end, "Reached Limit UiAddon")
+			if c >= 30 or (c > 1 and debugprofilestop() - started > 6) then
+				DarkMode:After(searchAddonsDelay + 0.02, function() DarkMode:SearchAddons("RETRY2") end, "Reached Limit UiAddon")
 				return
 			end
 
