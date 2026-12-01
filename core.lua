@@ -1592,6 +1592,16 @@ function DarkMode:SearchUi(from)
 		if PeggledMinimapIcon and PeggledMinimapIcon.border then DarkMode:UpdateColor(PeggledMinimapIcon.border, "ui") end
 		local MBB_MinimapButtonFrame = getglobal("MBB_MinimapButtonFrame")
 		if MBB_MinimapButtonFrame then DarkMode:ForeachRegions(MBB_MinimapButtonFrame, function(region) if region.IsObjectType and region:IsObjectType("Texture") and region:GetDrawLayer() == "OVERLAY" then DarkMode:UpdateColor(region, "ui") end end, "MBB_MinimapButtonFrame") end
+		local MinimapButtonButtonButton = getglobal("MinimapButtonButtonButton")
+		if MinimapButtonButtonButton and MinimapButtonButtonButton.GetChildren then
+			for _, child in ipairs({MinimapButtonButtonButton:GetChildren()}) do
+				if child.TopEdge then
+					for _, part in ipairs(DarkMode:GetDMRepeatingFrames2()) do
+						if child[part] then DarkMode:UpdateColor(child[part], "ui") end
+					end
+				end
+			end
+		end
 	end, "SearchUi")
 
 	local btwQ = _G["BtWQuestsMinimapButton"]
