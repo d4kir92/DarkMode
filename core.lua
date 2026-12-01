@@ -1547,22 +1547,6 @@ function DarkMode:SearchUi(from)
 
 	DarkMode:After(2.1, function()
 		DarkMode:Debug(5, "SearchUi")
-		for i, btn in pairs(_G) do
-			if (strfind(i, "LibDBIcon10_", 1, true) or strfind(i, "MinimapButton_D4Lib_", 1, true) or strfind(i, "LFGMinimapFrame", 1, true)) and not strfind(i, ".DMBorder", 1, true) then
-				local name = DarkMode:GetName(btn)
-				if btn and _G[name .. ".DMBorder"] == nil and btn.CreateTexture ~= nil and DarkMode:IsEnabled("MASKMINIMAPBUTTONS", true) and btn.dmborder == nil and (btn.d4border == nil or btn.d4border == true) then
-					btn.dmborder = btn:CreateTexture(name .. ".DMBorder", "OVERLAY")
-					local border = btn.dmborder
-					border:SetTexture("Interface\\AddOns\\DarkMode\\media\\mmicon_border")
-					border:SetPoint("TOPLEFT", 0, 1)
-					border:SetParent(btn)
-					if border.SetScale then border:SetScale(0.84) end
-					border:SetDrawLayer("OVERLAY", 3)
-					DarkMode:UpdateColor(border, "ui")
-				end
-			end
-		end
-
 		local MiniMapLFGFrame = getglobal("MiniMapLFGFrame")
 		if MiniMapLFGFrame then DarkMode:FindTextures(MiniMapLFGFrame, "ui") end
 		local Lib_GPI_Minimap_LFGBulletinBoard = getglobal("Lib_GPI_Minimap_LFGBulletinBoard")
@@ -1582,6 +1566,53 @@ function DarkMode:SearchUi(from)
 		if border.SetScale then border:SetScale(0.9) end
 		border:SetDrawLayer("OVERLAY", 3)
 		DarkMode:UpdateColor(border, "ui")
+	end
+end
+
+function DarkMode:AddMinimapButtonRing(btn)
+	if btn == nil or type(btn) ~= "table" or btn.CreateTexture == nil or btn.dmborder ~= nil then return end
+	if btn.d4border ~= nil and btn.d4border ~= true then return end
+	if not DarkMode:IsEnabled("MASKMINIMAPBUTTONS", true) then return end
+	local name = DarkMode:GetName(btn)
+	if name == nil or _G[name .. ".DMBorder"] ~= nil then return end
+	btn.dmborder = btn:CreateTexture(name .. ".DMBorder", "OVERLAY")
+	local border = btn.dmborder
+	border:SetTexture("Interface\\AddOns\\DarkMode\\media\\mmicon_border")
+	border:SetPoint("TOPLEFT", 0, 1)
+	border:SetParent(btn)
+	if border.SetScale then border:SetScale(0.84) end
+	border:SetDrawLayer("OVERLAY", 3)
+	DarkMode:UpdateColor(border, "ui")
+end
+
+function DarkMode:RingMinimapButtons()
+	local lib = LibStub and LibStub("LibDBIcon-1.0", true)
+	if lib and lib.GetButtonList then
+		for _, name in ipairs(lib:GetButtonList()) do
+			DarkMode:AddMinimapButtonRing(lib.GetMinimapButton and lib:GetMinimapButton(name) or _G["LibDBIcon10_" .. name])
+		end
+	end
+
+	for _, holder in ipairs({Minimap, _G["LeaPlusGlobalMinimapCombinedButtonFrame"]}) do
+		if holder and holder.GetChildren then
+			for _, child in ipairs({holder:GetChildren()}) do
+				local name = DarkMode:GetName(child)
+				if name and (strfind(name, "LibDBIcon10_", 1, true) == 1 or strfind(name, "MinimapButton_D4Lib_", 1, true) == 1) then DarkMode:AddMinimapButtonRing(child) end
+			end
+		end
+	end
+
+	DarkMode:AddMinimapButtonRing(_G["LFGMinimapFrame"])
+end
+
+function DarkMode:WatchMinimapButtonRings()
+	if DarkMode.dmMinimapRingsWatched then return end
+	DarkMode.dmMinimapRingsWatched = true
+	local lib = LibStub and LibStub("LibDBIcon-1.0", true)
+	if lib and lib.RegisterCallback then lib.RegisterCallback(DarkMode, "LibDBIcon_IconCreated", function(_, btn) DarkMode:AddMinimapButtonRing(btn) end) end
+	DarkMode:RingMinimapButtons()
+	for _, delay in ipairs({0.5, 2, 5, 10, 20}) do
+		DarkMode:After(delay, function() DarkMode:RingMinimapButtons() end, "MinimapButtonRings")
 	end
 end
 
@@ -2394,6 +2425,7 @@ function DarkMode:Event(event, ...)
 
 			DarkMode:InitSlash()
 			DarkMode:InitDB()
+			DarkMode:WatchMinimapButtonRings()
 			DarkMode:InitQuestBackgrounds()
 			if QuestFrame then
 				QuestFrame:HookScript("OnShow", function() DarkMode:UpdateWindowButtons() end)
