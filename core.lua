@@ -279,7 +279,7 @@ function DarkMode:CheckLateFrames()
 	if CharacterFrame and DarkMode:IsForever() and not CharacterFrame.dmBordersHooked then
 		CharacterFrame.dmBordersHooked = true
 		CharacterFrame:HookScript("OnShow", function(frame) DarkMode:ColorCharacterBorders(frame) end)
-		DarkMode:ColorCharacterBorders(CharacterFrame)
+		if CharacterFrame:IsVisible() then DarkMode:ColorCharacterBorders(CharacterFrame) end
 	end
 	local MiniMapTrackingBorder = getglobal("MiniMapTrackingBorder")
 	if not foundMinimapTracking and MiniMapTrackingBorder then
@@ -980,6 +980,7 @@ function DarkMode:GetFrameTableSpecial()
 end
 
 function DarkMode:SearchFrames()
+	local started = debugprofilestop()
 	local c = 0
 	for index, frame in pairs(DarkMode:GetFrameTableSpecial()) do
 		if frame ~= nil then
@@ -998,8 +999,8 @@ function DarkMode:SearchFrames()
 		local baseFrame = DarkMode:GetFrameByName(name)
 		if baseFrame then
 			c = c + 1
-			if c >= 30 then
-				DarkMode:After(0.22, function() DarkMode:SearchFrames() end, "Reached Limit")
+			if c >= 30 or (c > 1 and debugprofilestop() - started > 6) then
+				DarkMode:After(0.05, function() DarkMode:SearchFrames() end, "Reached Limit")
 				return
 			end
 
@@ -2344,7 +2345,7 @@ function DarkMode:SetupGamepadActionBars()
 				root:HookScript("OnShow", function(sel) DarkMode:After(0.1, function() DarkMode:ColorGamepadButtons(sel, 0) end, "GamepadActionBars") end)
 			end
 
-			DarkMode:ColorGamepadButtons(root, 0)
+			if not root.IsVisible or root:IsVisible() then DarkMode:ColorGamepadButtons(root, 0) end
 		end
 	end
 end
