@@ -1650,6 +1650,46 @@ function DarkMode:RingMinimapButtons()
 	end
 
 	DarkMode:AddMinimapButtonRing(_G["LFGMinimapFrame"])
+	DarkMode:RingCollectedMinimapButtons()
+end
+
+function DarkMode:HasMinimapTrackingBorder(btn)
+	if btn == nil or btn.GetRegions == nil then return false end
+	for _, region in ipairs({btn:GetRegions()}) do
+		if region.IsObjectType and region:IsObjectType("Texture") then
+			local fileId = region.GetTextureFileID and region:GetTextureFileID()
+			if fileId == 136430 then return true end
+			local tex = region:GetTexture()
+			if type(tex) == "string" and strfind(strlower(tex), "minimap-trackingborder", 1, true) then return true end
+		end
+	end
+
+	return false
+end
+
+function DarkMode:RingMinimapButtonsIn(holder, depth)
+	if holder == nil or holder.GetChildren == nil then return end
+	for _, child in ipairs({holder:GetChildren()}) do
+		if DarkMode:HasMinimapTrackingBorder(child) then
+			DarkMode:AddMinimapButtonRing(child)
+		elseif depth > 1 then
+			DarkMode:RingMinimapButtonsIn(child, depth - 1)
+		end
+	end
+end
+
+function DarkMode:RingCollectedMinimapButtons()
+	local mbb = _G["MinimapButtonButtonButton"]
+	if mbb == nil then return end
+	DarkMode:RingMinimapButtonsIn(mbb, 3)
+	if mbb.GetChildren and not mbb.dmRingHooked then
+		mbb.dmRingHooked = true
+		for _, child in ipairs({mbb:GetChildren()}) do
+			if child.HookScript then
+				child:HookScript("OnShow", function() DarkMode:RingMinimapButtons() end)
+			end
+		end
+	end
 end
 
 function DarkMode:WatchMinimapButtonRings()
