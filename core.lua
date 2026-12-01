@@ -1444,19 +1444,24 @@ function DarkMode:SearchUi(from)
 		end
 	end
 
-	local uiTable = DarkMode:GetUiTable()
 	local queue = {}
-	for index in pairs(uiTable) do
-		queue[#queue + 1] = index
+	for index, tab in pairs(DarkMode:GetUiTable()) do
+		if raidOnly or type(tab) ~= "table" then
+			queue[#queue + 1] = {index, tab}
+		else
+			for _, name in pairs(tab) do
+				queue[#queue + 1] = {index, {name}}
+			end
+		end
 	end
 
 	local pos = 1
 	local function DMSearchUiStep()
 		local started = debugprofilestop()
 		while queue[pos] do
-			local index = queue[pos]
+			local entry = queue[pos]
 			pos = pos + 1
-			DMSearchUiGroup(index, uiTable[index])
+			DMSearchUiGroup(entry[1], entry[2])
 			if queue[pos] and not raidOnly and debugprofilestop() - started > 6 then
 				DarkMode:After(0.02, DMSearchUiStep, "SearchUiGroups")
 				return
