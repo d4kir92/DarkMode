@@ -166,7 +166,10 @@ function DarkMode:UpdateColor(texture, typ, from, skipIgnore)
 
 		local r, g, b, a = DarkMode:GetTypeColor(DarkMode:IsColorType(typ) and typ or "frames", texture)
 		if readableAlpha and alpha < 1 then a = alpha end
+		local inHook = texture.dm_setvertexcolor
+		texture.dm_setvertexcolor = true
 		DarkMode:SetVertexColor(texture, r, g, b, a, typ)
+		texture.dm_setvertexcolor = inHook
 		if DarkMode:IsColorType(typ) then
 			DMTextures[typ][texture] = true
 		else

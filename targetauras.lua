@@ -1,6 +1,8 @@
 local _, DarkMode = ...
 local TA = {
 	["frames"] = {},
+	["styleCache"] = {},
+	["assetMapCache"] = {},
 	["small"] = 17,
 	["large"] = 21,
 	["spacing"] = 3,
@@ -83,6 +85,17 @@ end
 
 function DarkMode:GetTargetAuraGlowStyle(animated)
 	if animated == nil then animated = DarkMode:IsTargetAuraGlowAnimated() end
+	local key = animated and "anim" or "static"
+	local style = TA.styleCache[key]
+	if style == nil then
+		style = TA:BuildGlowStyle(animated)
+		TA.styleCache[key] = style
+	end
+
+	return style
+end
+
+function TA:BuildGlowStyle(animated)
 	if C_Texture and C_Texture.GetAtlasInfo then
 		if animated and C_Texture.GetAtlasInfo(TA.glowFlipbookAtlas) then
 			return {
@@ -137,6 +150,8 @@ function DarkMode:AttachTargetAuraGlowAnimation(owner, texture, style)
 end
 
 function TA:CreateAssetMap(asset, texCoords)
+	local cached = TA.assetMapCache[asset]
+	if cached and cached.texCoords == texCoords then return cached.map end
 	local assets = {}
 	for _, dispelKey in ipairs(TA.dispelKeys) do
 		assets[dispelKey] = {
@@ -145,6 +160,11 @@ function TA:CreateAssetMap(asset, texCoords)
 			["texCoords"] = texCoords
 		}
 	end
+
+	TA.assetMapCache[asset] = {
+		["texCoords"] = texCoords,
+		["map"] = assets
+	}
 
 	return assets
 end
