@@ -1250,7 +1250,7 @@ function DarkMode:SearchUi(from)
 		if PersonalResourceDisplayFrame.AlternatePowerBar then DarkMode:ForeachRegions(PersonalResourceDisplayFrame.AlternatePowerBar, function(region, r) if r == 1 then DarkMode:UpdateColor(region, "ui") end end) end
 	end
 
-	for index, tab in pairs(DarkMode:GetUiTable()) do
+	local function DMSearchUiGroup(index, tab)
 		if raidOnly and index == "UnitFrames" then
 			for x, v in pairs(tab) do
 				DarkMode:FindTexturesByName(v, "uf")
@@ -1443,6 +1443,28 @@ function DarkMode:SearchUi(from)
 			end
 		end
 	end
+
+	local uiTable = DarkMode:GetUiTable()
+	local queue = {}
+	for index in pairs(uiTable) do
+		queue[#queue + 1] = index
+	end
+
+	local pos = 1
+	local function DMSearchUiStep()
+		local started = debugprofilestop()
+		while queue[pos] do
+			local index = queue[pos]
+			pos = pos + 1
+			DMSearchUiGroup(index, uiTable[index])
+			if queue[pos] and not raidOnly and debugprofilestop() - started > 6 then
+				DarkMode:After(0.02, DMSearchUiStep, "SearchUiGroups")
+				return
+			end
+		end
+	end
+
+	DMSearchUiStep()
 
 	local mode = DarkMode:DMGV("COLORMODEMI", 1)
 	if mode ~= 7 and mode ~= 9 then
