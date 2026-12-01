@@ -506,7 +506,7 @@ local function DMBuildElementList()
 			else
 				local replace = DMAddCheckbox(
 					"REPLACETARGETAURAS",
-					true,
+					false,
 					function()
 						dmSettings:UpdateDependencies()
 						DMEnableSave()
@@ -514,7 +514,7 @@ local function DMBuildElementList()
 				)
 
 				local function IsReplaceEnabled()
-					return DarkMode:IsEnabled("REPLACETARGETAURAS", true)
+					return DarkMode:IsEnabled("REPLACETARGETAURAS", false)
 				end
 
 				local function IsAnyGlowEnabled()

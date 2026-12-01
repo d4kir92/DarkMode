@@ -2224,7 +2224,6 @@ function DarkMode:GetTargetDragonFile(texture)
 end
 
 function DarkMode:GetPlayerDragonAtlas(entry)
-	entry = entry or DarkMode:GetPlayerDragonEntry()
 	if entry == nil or C_Texture == nil or C_Texture.GetAtlasInfo == nil then return nil end
 	for _, atlas in ipairs(entry.atlases) do
 		if DarkMode:IsForever() and C_Texture.GetAtlasInfo(atlas .. "-c60") then return atlas, atlas .. "-c60" end
@@ -2248,7 +2247,7 @@ function DarkMode:UpdatePlayerDragon()
 	local dragons = DarkMode.dmPlayerDragons
 	if dragons == nil then return end
 	local container = PlayerFrame.PlayerFrameContainer
-	local atlas, shownAtlas = DarkMode:GetPlayerDragonAtlas()
+	local atlas, shownAtlas = DarkMode:GetPlayerDragonAtlas(DarkMode:GetPlayerDragonEntry())
 	if atlas == nil or not (DarkMode:IsPlayerDragonBaseShown(container.FrameTexture) or DarkMode:IsPlayerDragonBaseShown(container.AlternatePowerFrameTexture)) then shownAtlas = nil end
 	for name, tex in pairs(dragons) do
 		if name ~= shownAtlas then tex:Hide() end

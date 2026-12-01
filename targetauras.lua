@@ -657,7 +657,7 @@ end
 
 function DarkMode:SetupRestrictedTargetAuras()
 	if DarkMode:IsBBFHandlingTargetAuras() then return true end
-	if not DarkMode:IsEnabled("REPLACETARGETAURAS", true) or not DarkMode:CanReplaceTargetAuras() then return false end
+	if not DarkMode:IsEnabled("REPLACETARGETAURAS", false) or not DarkMode:CanReplaceTargetAuras() then return false end
 	pcall(TA.Setup, TA, TargetFrame, "target")
 	pcall(TA.Setup, TA, FocusFrame, "focus")
 	return TA.frames.target ~= nil or TA.frames.focus ~= nil
