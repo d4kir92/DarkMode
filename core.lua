@@ -2938,8 +2938,10 @@ function DarkMode:Event(event, ...)
 				DarkMode:SearchUi("setup")
 				DarkMode:UpdateBBFCastbarBorders()
 				DarkMode:UpdateObjectiveTrackerButton()
-				DarkMode:SearchFrames()
-				DarkMode:SearchForTexts("INIT")
+				DarkMode:After(0.05, function()
+					DarkMode:SearchFrames()
+					DarkMode:SearchForTexts("INIT")
+				end, "SearchFrames")
 				if ItemTextPageText then
 					hooksecurefunc(ItemTextPageText, "SetTextColor", function(sel, name, ...)
 						if sel.dm_settextcolor then return end
