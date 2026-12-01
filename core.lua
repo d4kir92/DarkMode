@@ -2792,10 +2792,12 @@ function DarkMode:Event(event, ...)
 
 			local BuffFrame_UpdateAllBuffAnchors = getglobal("BuffFrame_UpdateAllBuffAnchors")
 			if DarkMode:IsEnabled("MASKBUFFSANDDEBUFFS", true) then
-				if not (DarkMode.SetupRestrictedTargetAuras and DarkMode:SetupRestrictedTargetAuras()) then
-					DarkMode:HookTargetAuraContainer(TargetFrame, "target")
-					DarkMode:HookTargetAuraContainer(FocusFrame, "focus")
-				end
+				DarkMode:After(0.05, function()
+					if not (DarkMode.SetupRestrictedTargetAuras and DarkMode:SetupRestrictedTargetAuras()) then
+						DarkMode:HookTargetAuraContainer(TargetFrame, "target")
+						DarkMode:HookTargetAuraContainer(FocusFrame, "focus")
+					end
+				end, "TargetAuras")
 				DarkMode:HookTargetBuffPool(TargetFrame)
 				DarkMode:HookTargetBuffPool(FocusFrame)
 				if BuffFrame and BuffFrame.UpdateAuras then
