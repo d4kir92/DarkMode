@@ -83,6 +83,8 @@ DarkMode:AddTrans("koKR", "LID_TARGETAURAGLOWANIMATED", "광채 애니메이션"
 DarkMode:AddTrans("koKR", "LID_TARGETAURAGLOWANIMATED_TOOLTIP", "제거 가능한 강화 효과와 해제 가능한 약화 효과의 광채에 애니메이션을 적용합니다. 비활성화하면 애니메이션 없이 고정된 광채가 표시됩니다.")
 DarkMode:AddTrans("koKR", "LID_TARGETAURAPURGEGLOW", "제거 가능한 강화 효과 광채")
 DarkMode:AddTrans("koKR", "LID_TARGETAURAPURGEGLOW_TOOLTIP", "대상이나 주시 대상의 제거 또는 훔치기 가능한 강화 효과에 Blizzard 테두리 대신 선택한 색상의 광채가 표시됩니다. 다시 불러오기가 필요합니다.")
+DarkMode:AddTrans("koKR", "LID_TARGETDRAGONENEMY", "대상 프레임 용 (적 진영)")
+DarkMode:AddTrans("koKR", "LID_TARGETDRAGONFRIENDLY", "대상 프레임 용 (같은 진영)")
 DarkMode:AddTrans("koKR", "LID_THINBORDERS", "행동 단추/유익한 효과에 얇은 테두리 사용")
 DarkMode:AddTrans("koKR", "LID_THINBORDERS_TOOLTIP", "행동 단축 버튼과 강화 효과에 더 얇은 추가 테두리를 사용하고 아이콘 가장자리를 약간 잘라냅니다.")
 DarkMode:AddTrans("koKR", "LID_Tooltips", "툴팁")

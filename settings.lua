@@ -443,34 +443,37 @@ local function DMBuildElementList()
 	DMAddColorMode("COLORMODEAUNFRREPA", off, "CUSTOMUFREC", false)
 	DMAddColorMode("COLORMODEAUNFRDRA", off, "CUSTOMUFDRC", false)
 	DMAddColorMode("COLORMODEAUNFRDRAP", off, "CUSTOMUFDRPC", false)
-	dmSettings:AddDropdown({
-		["label"] = "LID_PLAYERDRAGON",
-		["search"] = "PLAYERDRAGON",
-		["value"] = DarkMode:DMGV("PLAYERDRAGON", 1),
-		["width"] = DMDROPDOWNWIDTH,
-		["choices"] = {
-			{
-				["value"] = 1,
-				["label"] = "LID_Off"
+	for _, key in ipairs({"PLAYERDRAGON", "TARGETDRAGONFRIENDLY", "TARGETDRAGONENEMY"}) do
+		dmSettings:AddDropdown({
+			["label"] = "LID_" .. key,
+			["search"] = key,
+			["value"] = DarkMode:DMGV(key, 1),
+			["width"] = DMDROPDOWNWIDTH,
+			["choices"] = {
+				{
+					["value"] = 1,
+					["label"] = "LID_Off"
+				},
+				{
+					["value"] = 2,
+					["label"] = "LID_PLAYERDRAGONELITE"
+				},
+				{
+					["value"] = 3,
+					["label"] = "LID_PLAYERDRAGONRARE"
+				},
+				{
+					["value"] = 4,
+					["label"] = "LID_PLAYERDRAGONRAREELITE"
+				}
 			},
-			{
-				["value"] = 2,
-				["label"] = "LID_PLAYERDRAGONELITE"
-			},
-			{
-				["value"] = 3,
-				["label"] = "LID_PLAYERDRAGONRARE"
-			},
-			{
-				["value"] = 4,
-				["label"] = "LID_PLAYERDRAGONRAREELITE"
-			}
-		},
-		["func"] = function(value)
-			DarkMode:DMSV("PLAYERDRAGON", value)
-			DarkMode:UpdatePlayerDragon()
-		end
-	})
+			["func"] = function(value)
+				DarkMode:DMSV(key, value)
+				DarkMode:UpdatePlayerDragon()
+				DarkMode:UpdateTargetDragon()
+			end
+		})
+	end
 
 	DMAddCheckbox("HIDENAMEBACKGROUND", false, function() DarkMode:UpdateNameBackgrounds() end, "2026-11-19")
 	DMAddCategory("ACTIONBARS", "LID_ACTIONBARS")

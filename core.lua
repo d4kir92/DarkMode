@@ -2149,7 +2149,7 @@ function DarkMode:GetDragonTexture(texture)
 	return DarkMode:GetDragonTextures()[name] or ""
 end
 
-function DarkMode:AddDragonOverlay(tex, host, path, onUpdate, coordFn, typ)
+function DarkMode:AddDragonOverlay(tex, host, path, onUpdate, coordFn, typ, isTarget)
 	local dragon = host:CreateTexture(nil, "OVERLAY")
 	dragon:SetAllPoints(tex)
 	dragon:SetTexture("Interface\\AddOns\\DarkMode\\media\\UI-TargetingFrame-Rare-Elite_Dragon")
@@ -2163,9 +2163,15 @@ function DarkMode:AddDragonOverlay(tex, host, path, onUpdate, coordFn, typ)
 		else
 			dragon:SetTexCoord(tex:GetTexCoord())
 		end
-		dragon:SetTexture(DarkMode:GetDragonTexture(path))
+		if isTarget then
+			dragon:SetTexture(DarkMode:GetTargetDragonFile(path))
+		else
+			dragon:SetTexture(DarkMode:GetDragonTexture(path))
+		end
 		if onUpdate then onUpdate(layer, dragonSubLevel) end
 	end
+
+	if isTarget then DarkMode:AddTargetDragonRefresh(DMUpdateDragon) end
 
 	hooksecurefunc(tex, "SetTexture", function(sel, texture)
 		path = texture
@@ -2199,8 +2205,26 @@ function DarkMode:GetPlayerDragonFile(texture)
 	return entry and entry.file or ""
 end
 
-function DarkMode:GetPlayerDragonAtlas()
-	local entry = DarkMode:GetPlayerDragonEntry()
+function DarkMode:GetTargetDragonEntry(unit)
+	if not UnitExists(unit) or not UnitIsPlayer(unit) then return nil end
+	if UnitIsUnit(unit, "player") then return DarkMode:GetPlayerDragonEntry() end
+	local key = "TARGETDRAGONENEMY"
+	if UnitFactionGroup(unit) == UnitFactionGroup("player") then key = "TARGETDRAGONFRIENDLY" end
+
+	return DarkMode:GetPlayerDragons()[DarkMode:DMGV(key, 1)]
+end
+
+function DarkMode:GetTargetDragonFile(texture)
+	if type(texture) ~= "string" then return "" end
+	local dragon = DarkMode:GetDragonTexture(texture)
+	if dragon ~= "" then return dragon end
+	local entry = DarkMode:GetTargetDragonEntry("target")
+
+	return entry and entry.file or ""
+end
+
+function DarkMode:GetPlayerDragonAtlas(entry)
+	entry = entry or DarkMode:GetPlayerDragonEntry()
 	if entry == nil or C_Texture == nil or C_Texture.GetAtlasInfo == nil then return nil end
 	for _, atlas in ipairs(entry.atlases) do
 		if DarkMode:IsForever() and C_Texture.GetAtlasInfo(atlas .. "-c60") then return atlas, atlas .. "-c60" end
@@ -2267,6 +2291,69 @@ function DarkMode:SetupPlayerDragon()
 	end
 
 	DMRefreshPlayerDragon()
+end
+
+function DarkMode:AddTargetDragonRefresh(func)
+	if DarkMode.dmTargetDragonRefresh == nil then
+		DarkMode.dmTargetDragonRefresh = {}
+		local frame = CreateFrame("Frame")
+		frame:RegisterEvent("PLAYER_TARGET_CHANGED")
+		frame:SetScript("OnEvent", function() DarkMode:UpdateTargetDragon() end)
+	end
+
+	tinsert(DarkMode.dmTargetDragonRefresh, func)
+end
+
+function DarkMode:UpdateTargetDragon()
+	for _, func in ipairs(DarkMode.dmTargetDragonRefresh or {}) do
+		func()
+	end
+
+	local TargetFrameTextureFrameTexture = getglobal("TargetFrameTextureFrameTexture")
+	if TargetFrameDragon and TargetFrameTextureFrameTexture then
+		if DarkMode:IsAddOnLoaded("DragonflightUi") then return end
+		local path = TargetFrameTextureFrameTexture.GetTextureFilePath and TargetFrameTextureFrameTexture:GetTextureFilePath() or TargetFrameTextureFrameTexture:GetTexture()
+		TargetFrameDragon:SetTexture(DarkMode:GetTargetDragonFile(path))
+		return
+	end
+
+	local dragons = DarkMode.dmTargetDragons
+	if dragons == nil then return end
+	local container = TargetFrame.TargetFrameContainer
+	local atlas, shownAtlas = DarkMode:GetPlayerDragonAtlas(DarkMode:GetTargetDragonEntry("target"))
+	if atlas == nil or container.BossPortraitFrameTexture:IsShown() or not DarkMode:IsPlayerDragonBaseShown(container.FrameTexture) then shownAtlas = nil end
+	for name, tex in pairs(dragons) do
+		if name ~= shownAtlas then tex:Hide() end
+	end
+
+	if shownAtlas == nil then return end
+	local dragon = dragons[shownAtlas]
+	if dragon == nil then
+		local offset = DarkMode:GetPlayerDragonOffsets()[atlas:lower()] or {9, -8, -2, 1}
+		local x, y = offset[1], offset[2]
+		if DarkMode:IsForever() then x, y = offset[3], offset[4] end
+		dragon = container:CreateTexture(nil, "ARTWORK", nil, 2)
+		dragon:SetAtlas(shownAtlas, true)
+		if not DarkMode:IsPlayerDragonMirrored(shownAtlas) then
+			local ulX, ulY, llX, llY, urX, urY, lrX, lrY = dragon:GetTexCoord()
+			dragon:SetTexCoord(urX, urY, lrX, lrY, ulX, ulY, llX, llY)
+		end
+
+		dragon:SetPoint("TOPRIGHT", container, "TOPRIGHT", -x, y)
+		dragons[shownAtlas] = dragon
+		DarkMode:LockColorType(dragon, "ufdr")
+	end
+
+	dragon:Show()
+	DarkMode:UpdateColor(dragon, "ufdr")
+end
+
+function DarkMode:SetupTargetDragon()
+	local container = TargetFrame and TargetFrame.TargetFrameContainer
+	if DarkMode.dmTargetDragons or container == nil or container.FrameTexture == nil or container.BossPortraitFrameTexture == nil or TargetFrame.CheckClassification == nil or DarkMode:IsAddOnLoaded("DragonflightUi") then return end
+	DarkMode.dmTargetDragons = {}
+	hooksecurefunc(TargetFrame, "CheckClassification", function() DarkMode:UpdateTargetDragon() end)
+	DarkMode:UpdateTargetDragon()
 end
 
 function DarkMode:LeatrixChainCoords(path, ...)
@@ -2414,7 +2501,7 @@ function DarkMode:SetupClassicUIUnitArt()
 	if not DarkMode:IsAddOnLoaded("DragonflightUi") then
 		for _, path in ipairs(DarkMode:GetClassicUIDragonArt()) do
 			local tex = DarkMode:GetFrameByName(path)
-			if tex and tex.GetParent and not tex.dmDragon and DarkMode:UpdateColor(tex, "uf") then tex.dmDragon = DarkMode:AddDragonOverlay(tex, tex:GetParent(), nil, nil, nil, path:find("^PlayerFrame") and "ufdrp" or "ufdr") end
+			if tex and tex.GetParent and not tex.dmDragon and DarkMode:UpdateColor(tex, "uf") then tex.dmDragon = DarkMode:AddDragonOverlay(tex, tex:GetParent(), nil, nil, nil, path:find("^PlayerFrame") and "ufdrp" or "ufdr", path:find("^TargetFrame") ~= nil) end
 			if not (tex and tex.dmDragon) then pending = true end
 		end
 	end
@@ -2562,7 +2649,7 @@ function DarkMode:Event(event, ...)
 
 				local initialPath = tex:GetTexture()
 				if type(initialPath) ~= "string" and tex.GetTextureFilePath then initialPath = tex:GetTextureFilePath() end
-				classicFrame.dmDragon = DarkMode:AddDragonOverlay(tex, classicFrame, initialPath, DMLiftLevelText, nil, frame == PlayerFrame and "ufdrp" or "ufdr")
+				classicFrame.dmDragon = DarkMode:AddDragonOverlay(tex, classicFrame, initialPath, DMLiftLevelText, nil, frame == PlayerFrame and "ufdrp" or "ufdr", frame == TargetFrame)
 				local container = frame.PlayerFrameContainer
 				if container then
 					local function DMLockPlayerElite()
@@ -2604,6 +2691,7 @@ function DarkMode:Event(event, ...)
 
 			DarkMode:After(1, function() DarkMode:SetupLeatrixPlayerChain(10) end, "LeatrixChain")
 			if DarkMode:GetWoWBuild() == "RETAIL" then DarkMode:After(1, function() DarkMode:SetupPlayerDragon() end, "PlayerDragon") end
+			if DarkMode:GetWoWBuild() == "RETAIL" then DarkMode:After(1, function() DarkMode:SetupTargetDragon() end, "TargetDragon") end
 			DarkMode:After(1, function() DarkMode:SetupLeatrixMapsBorder() end, "LeatrixMapsBorder")
 			DarkMode:After(1, function() DarkMode:SetupMapUtilsSimpleMapFrame() end, "MapUtilsSimpleMapFrame")
 			DarkMode:After(1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars")
@@ -2653,7 +2741,7 @@ function DarkMode:Event(event, ...)
 					hooksecurefunc(TargetFrameTextureFrameTexture, "SetTexture", function(sel, texture)
 						if DarkMode:IsAddOnLoaded("DragonflightUi") then return end
 						TargetFrameDragon:SetDrawLayer("BACKGROUND", 1)
-						TargetFrameDragon:SetTexture(DarkMode:GetDragonTexture(texture))
+						TargetFrameDragon:SetTexture(DarkMode:GetTargetDragonFile(texture))
 					end)
 
 					if not DarkMode:IsAddOnLoaded("DragonflightUi") then
@@ -2686,6 +2774,7 @@ function DarkMode:Event(event, ...)
 							DarkMode:UpdateColor(PlayerFrameDragon, "ufdrp")
 							PlayerFrameDragon:SetShown(PlayerFrameTexture:IsShown())
 							DarkMode:UpdatePlayerDragon()
+							DarkMode:UpdateTargetDragon()
 						end
 					end
 				end
