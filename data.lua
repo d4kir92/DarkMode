@@ -171,6 +171,8 @@ local DMUi = {
 		"ItemRefTooltip.NineSlice",
 		"ShoppingTooltip1.NineSlice",
 		"ShoppingTooltip2.NineSlice",
+		"ItemRefShoppingTooltip1.NineSlice",
+		"ItemRefShoppingTooltip2.NineSlice",
 		"WhatsTrainingTooltip.NineSlice",
 	},
 	["Artworks"] = {
