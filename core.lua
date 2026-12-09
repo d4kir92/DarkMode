@@ -1716,10 +1716,32 @@ for i = 1, 40 do
 	table.insert(compactframes, "CompactRaidFrame" .. i .. "VertRightBorder")
 end
 
+local compactBorderKeys = {"horizDivider", "horizTopBorder", "horizBottomBorder", "vertLeftBorder", "vertRightBorder"}
+local compactMembers = {}
+for i = 1, 40 do
+	table.insert(compactMembers, "CompactRaidFrame" .. i)
+end
+
+for g = 1, 8 do
+	for m = 1, 5 do
+		table.insert(compactMembers, "CompactRaidGroup" .. g .. "Member" .. m)
+	end
+end
+
+for m = 1, 5 do
+	table.insert(compactMembers, "CompactPartyFrameMember" .. m)
+end
+
+for _, member in ipairs(compactMembers) do
+	for _, key in ipairs(compactBorderKeys) do
+		table.insert(compactframes, member .. "." .. key)
+	end
+end
+
 function DarkMode:CheckCompactFrames()
 	local newTab = {}
 	for i, v in pairs(compactframes) do
-		if _G[v] then
+		if DarkMode:GetFrameByName(v) then
 			DarkMode:FindTexturesByName(v, "uf")
 		else
 			table.insert(newTab, v)
@@ -1862,6 +1884,30 @@ function DarkMode:SetupUnitMenuBorder()
 			DarkMode:ColorUnitMenu(menu)
 		end, DarkMode)
 	end
+end
+
+function DarkMode:ColorCooldownViewerBar(itemFrame)
+	local bar = itemFrame and itemFrame.Bar
+	if not bar or not bar.BarBG or DarkMode:IsForbidden(bar) then return end
+	DarkMode:UpdateColor(bar.BarBG, "ui")
+end
+
+function DarkMode:SetupCooldownViewerBars()
+	local viewer = getglobal("BuffBarCooldownViewer")
+	if not viewer or viewer.dmBarsHooked or type(viewer.OnAcquireItemFrame) ~= "function" then return end
+	viewer.dmBarsHooked = true
+	hooksecurefunc(viewer, "OnAcquireItemFrame", function(_, itemFrame) DarkMode:ColorCooldownViewerBar(itemFrame) end)
+	if type(viewer.GetItemFrames) == "function" then
+		for _, itemFrame in ipairs(viewer:GetItemFrames()) do
+			DarkMode:ColorCooldownViewerBar(itemFrame)
+		end
+	end
+end
+
+function DarkMode:SetupLossOfControlBorder()
+	local frame = getglobal("LossOfControlFrame")
+	if not frame or not frame.Icon then return end
+	DarkMode:ColorAuraButton(frame)
 end
 
 if TargetFrame_UpdateBuffAnchor then
@@ -2930,6 +2976,8 @@ function DarkMode:Event(event, ...)
 
 			DarkMode:UpdateNameBackgrounds()
 			DarkMode:SetupUnitMenuBorder()
+			DarkMode:SetupLossOfControlBorder()
+			DarkMode:SetupCooldownViewerBars()
 			DarkMode:SetupUnitFrameBuffBorders()
 			DarkMode:UpdateAuraButtonTooltip()
 
@@ -3176,6 +3224,7 @@ function DarkMode:Event(event, ...)
 	elseif event == "ADDON_LOADED" then
 		local from = ...
 		if from == "Blizzard_CompactRaidFrames" then DarkMode:SetupUnitFrameBuffBorders() end
+		if from == "Blizzard_CooldownViewer" then DarkMode:SetupCooldownViewerBars() end
 		if from == "Blizzard_GamepadActionBars" then DarkMode:After(0.1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars") end
 		if InspectFrame and not inspectFound then
 			inspectFound = true

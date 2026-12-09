@@ -157,6 +157,10 @@ local DMUi = {
 		"PartyFrame.MemberFrame2.Texture",
 		"PartyFrame.MemberFrame3.Texture",
 		"PartyFrame.MemberFrame4.Texture",
+		"PartyFrame.MemberFrame1.PetFrame.Texture",
+		"PartyFrame.MemberFrame2.PetFrame.Texture",
+		"PartyFrame.MemberFrame3.PetFrame.Texture",
+		"PartyFrame.MemberFrame4.PetFrame.Texture",
 	},
 	["Tooltips"] = {
 		"FriendsTooltip.NineSlice",
