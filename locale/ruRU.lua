@@ -83,6 +83,8 @@ DarkMode:AddTrans("ruRU", "LID_TARGETAURAGLOWANIMATED", "Анимация све
 DarkMode:AddTrans("ruRU", "LID_TARGETAURAGLOWANIMATED_TOOLTIP", "Анимирует свечение снимаемых баффов и рассеиваемых дебаффов. Если отключено, отображается статичное свечение без анимации.")
 DarkMode:AddTrans("ruRU", "LID_TARGETAURAPURGEGLOW", "Свечение снимаемых баффов")
 DarkMode:AddTrans("ruRU", "LID_TARGETAURAPURGEGLOW_TOOLTIP", "Снимаемые или похищаемые баффы цели или фокуса получают свечение выбранного цвета вместо рамки Blizzard. Требуется перезагрузка.")
+DarkMode:AddTrans("ruRU", "LID_TARGETAURASCALE", "Размер аур: %d%%")
+DarkMode:AddTrans("ruRU", "LID_TARGETAURASCALE_TOOLTIP", "Изменяет размер значков аур цели и фокуса. Лишние значки переносятся на следующую строку, не заходя на портрет.")
 DarkMode:AddTrans("ruRU", "LID_TARGETDRAGONENEMY", "Дракон рамки цели (вражеская фракция)")
 DarkMode:AddTrans("ruRU", "LID_TARGETDRAGONFRIENDLY", "Дракон рамки цели (своя фракция)")
 DarkMode:AddTrans("ruRU", "LID_THINBORDERS", "Тонкие границы для кнопок действий/баффов")

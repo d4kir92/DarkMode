@@ -5,9 +5,29 @@ local TA = {
 	["assetMapCache"] = {},
 	["small"] = 17,
 	["large"] = 21,
+	["scaleMin"] = 75,
+	["scaleMax"] = 200,
+	["scaleDefault"] = 100,
 	["spacing"] = 3,
 	["lineSize"] = 122,
 	["totLineSize"] = 101,
+	["groups"] = {
+		{
+			["key"] = "FirstMine",
+			["layoutIndex"] = 1,
+			["forceNewLine"] = false
+		},
+		{
+			["key"] = "FirstOther",
+			["layoutIndex"] = 2,
+			["forceNewLine"] = false
+		},
+		{
+			["key"] = "Second",
+			["layoutIndex"] = 3,
+			["forceNewLine"] = true
+		}
+	},
 	["startX"] = 5,
 	["startY"] = 9,
 	["mirroredStartY"] = -6,
@@ -49,6 +69,55 @@ end
 
 function DarkMode:GetTargetAuraGlowColorKey(key)
 	return TA.glowColors[key]
+end
+
+function DarkMode:GetTargetAuraScaleRange()
+	return TA.scaleMin, TA.scaleMax, TA.scaleDefault
+end
+
+function DarkMode:GetTargetAuraScale()
+	local value = tonumber(DarkMode:DMGV("TARGETAURASCALE", TA.scaleDefault)) or TA.scaleDefault
+	if value < TA.scaleMin then
+		value = TA.scaleMin
+	elseif value > TA.scaleMax then
+		value = TA.scaleMax
+	end
+
+	return value
+end
+
+function DarkMode:GetTargetAuraSizes()
+	local scale = DarkMode:GetTargetAuraScale() / 100
+	local small = math.max(1, math.floor(TA.small * scale + 0.5))
+	local large = math.max(1, math.floor(TA.large * scale + 0.5))
+	return small, large
+end
+
+function TA:GetGroupSize(key)
+	local small, large = DarkMode:GetTargetAuraSizes()
+	return key == "FirstMine" and large or small
+end
+
+function TA:GetStealableSize(size)
+	return math.floor(size * (24 / TA.small) + 0.5)
+end
+
+function TA:GetMaxLineSize(frame, tot)
+	return tot and (frame.TOT_AURA_ROW_WIDTH or TA.totLineSize) or TA.lineSize
+end
+
+function TA:BuildGroupLayout(size, layoutIndex, forceNewLine)
+	local spacing = TA.spacing
+	return {
+		["elementSpacing"] = spacing,
+		["lineSpacing"] = spacing,
+		["groupSpacing"] = spacing,
+		["groupLineSpacing"] = spacing,
+		["forceNewLine"] = forceNewLine,
+		["elementWidth"] = size,
+		["elementHeight"] = size,
+		["layoutIndex"] = layoutIndex
+	}
 end
 
 function TA:IsRestricted()
@@ -207,6 +276,7 @@ function TA:SchedulePendingGlows()
 			sel:UnregisterEvent("PLAYER_REGEN_ENABLED")
 			if TA.pendingGlows then
 				TA.pendingGlows = nil
+				DarkMode:UpdateTargetAuraSizes()
 				DarkMode:UpdateTargetAuraBorders()
 				DarkMode:UpdateTargetAuraGlows()
 			end
@@ -359,7 +429,7 @@ function TA:ApplyGlow(entry)
 	end
 end
 
-function TA:AddGlow(host, button, size, key, baseOptions, fallback, fallbackOptions)
+function TA:AddGlow(host, button, size, key, baseOptions, fallback, fallbackOptions, groupKey)
 	local styles = Enum.CustomAuraButtonDispelTypeTextureStyle
 	local staticGlow = nil
 	local staticStyle = nil
@@ -385,6 +455,7 @@ function TA:AddGlow(host, button, size, key, baseOptions, fallback, fallbackOpti
 
 	local entry = {
 		["button"] = button,
+		["groupKey"] = groupKey,
 		["staticGlow"] = staticGlow,
 		["staticStyle"] = staticStyle,
 		["staticAssets"] = staticAssets,
@@ -411,7 +482,52 @@ function DarkMode:UpdateTargetAuraGlows()
 	end
 end
 
-function TA:InitButton(host, button, size, key)
+function TA:ApplySizes(host)
+	local container = host.container
+	local failed = false
+	for _, group in ipairs(TA.groups) do
+		local size = TA:GetGroupSize(group.key)
+		local layout = TA:BuildGroupLayout(size, group.layoutIndex, group.forceNewLine)
+		if type(container.SetAuraGroupLayout) == "function" and not pcall(container.SetAuraGroupLayout, container, group.key, layout) then failed = true end
+	end
+
+	for _, entry in ipairs(host.buttons) do
+		local size = TA:GetGroupSize(entry.key)
+		if not pcall(entry.button.SetSize, entry.button, size, size) then failed = true end
+		if entry.stealable then
+			local stealSize = TA:GetStealableSize(size)
+			if not pcall(entry.stealable.SetSize, entry.stealable, stealSize, stealSize) then failed = true end
+		end
+	end
+
+	for _, entry in ipairs(host.glows) do
+		local size = TA:GetGroupSize(entry.groupKey)
+		if entry.staticGlow and entry.staticStyle then
+			local glowSize = size * entry.staticStyle.scale
+			if not pcall(entry.staticGlow.SetSize, entry.staticGlow, glowSize, glowSize) then failed = true end
+		end
+
+		if entry.animGlow and entry.animStyle then
+			local glowSize = size * entry.animStyle.scale
+			if not pcall(entry.animGlow.SetSize, entry.animGlow, glowSize, glowSize) then failed = true end
+		end
+	end
+
+	local tot = host.frame.totFrame and host.frame.totFrame:IsShown()
+	local maxLineSize = TA:GetMaxLineSize(host.frame, tot)
+	if not pcall(container.SetFlowLayoutMaximumLineSize, container, maxLineSize) then failed = true end
+	if not pcall(container.UpdateAllAuras, container) then failed = true end
+	if failed then TA:SchedulePendingGlows() end
+end
+
+function DarkMode:UpdateTargetAuraSizes()
+	for _, host in pairs(TA.frames) do
+		TA:ApplySizes(host)
+	end
+end
+
+function TA:InitButton(host, button, key)
+	local size = TA:GetGroupSize(key)
 	button:SetSize(size, size)
 	if button.SetFlattensRenderLayers then button:SetFlattensRenderLayers(true) end
 	local icon = button:CreateTexture(nil, "BACKGROUND", nil, 0)
@@ -452,18 +568,19 @@ function TA:InitButton(host, button, size, key)
 		["showWithoutDispelType"] = true
 	})
 
+	local stealable = nil
 	if key == "Second" then
 		TA:AddGlow(host, button, size, "TARGETAURADISPELGLOW", {
 			["showWhenHarmful"] = true,
 			["showWhenHelpful"] = false,
 			["showWithoutDispelType"] = false
-		})
+		}, nil, nil, key)
 
-		local stealable = nil
 		local stealableOptions = nil
 		if styles.CustomAsset and Enum.CustomAuraButtonDispelTypeStealableFilter then
+			local stealSize = TA:GetStealableSize(size)
 			stealable = overlay:CreateTexture(nil, "OVERLAY", nil, 2)
-			stealable:SetSize(24, 24)
+			stealable:SetSize(stealSize, stealSize)
 			stealable:SetPoint("CENTER", button, "CENTER", 0, 0)
 			stealable:SetBlendMode("ADD")
 			stealable:Hide()
@@ -481,8 +598,14 @@ function TA:InitButton(host, button, size, key)
 			["showWhenHarmful"] = false,
 			["showWhenHelpful"] = true,
 			["showWithoutDispelType"] = false
-		}, stealable, stealableOptions)
+		}, stealable, stealableOptions, key)
 	end
+
+	host.buttons[#host.buttons + 1] = {
+		["button"] = button,
+		["key"] = key,
+		["stealable"] = stealable
+	}
 
 	local count = overlay:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	count:SetJustifyH("RIGHT")
@@ -494,22 +617,12 @@ function TA:InitButton(host, button, size, key)
 end
 
 function TA:AddGroup(host, key, size, layoutIndex, forceNewLine)
-	local spacing = TA.spacing
 	host.container:AddAuraGroup(key, AuraUtil.AuraFilters.Helpful, {
 		["maxFrameCount"] = 0,
 		["initializeFrame"] = function(button)
-			pcall(TA.InitButton, TA, host, button, size, key)
+			pcall(TA.InitButton, TA, host, button, key)
 		end,
-		["layout"] = {
-			["elementSpacing"] = spacing,
-			["lineSpacing"] = spacing,
-			["groupSpacing"] = spacing,
-			["groupLineSpacing"] = spacing,
-			["forceNewLine"] = forceNewLine,
-			["elementWidth"] = size,
-			["elementHeight"] = size,
-			["layoutIndex"] = layoutIndex
-		}
+		["layout"] = TA:BuildGroupLayout(size, layoutIndex, forceNewLine)
 	})
 end
 
@@ -574,7 +687,7 @@ function TA:Configure(host)
 	end
 
 	local tot = frame.totFrame and frame.totFrame:IsShown()
-	container:SetFlowLayoutMaximumLineSize(tot and (frame.TOT_AURA_ROW_WIDTH or TA.totLineSize) or TA.lineSize)
+	container:SetFlowLayoutMaximumLineSize(TA:GetMaxLineSize(frame, tot))
 	TA:Anchor(host)
 	if frame.GetEffectiveScale and UIParent:GetEffectiveScale() > 0 then container:SetScale(frame:GetEffectiveScale() / UIParent:GetEffectiveScale()) end
 	container:SetFrameStrata(frame:GetFrameStrata())
@@ -613,6 +726,7 @@ function TA:Setup(frame, unit)
 		["frame"] = frame,
 		["unit"] = unit,
 		["container"] = container,
+		["buttons"] = {},
 		["counts"] = {},
 		["borders"] = {},
 		["glows"] = {}
@@ -620,9 +734,9 @@ function TA:Setup(frame, unit)
 
 	TA.frames[unit] = host
 	if container.SetFlattensRenderLayers then container:SetFlattensRenderLayers(true) end
-	TA:AddGroup(host, "FirstMine", TA.large, 1, false)
-	TA:AddGroup(host, "FirstOther", TA.small, 2, false)
-	TA:AddGroup(host, "Second", TA.small, 3, true)
+	for _, group in ipairs(TA.groups) do
+		TA:AddGroup(host, group.key, TA:GetGroupSize(group.key), group.layoutIndex, group.forceNewLine)
+	end
 	container:SetUnit(unit)
 	container:SetEnabled(true)
 	blizzard:SetAlpha(0)

@@ -285,6 +285,23 @@ local function DMAddColorSwatch(holder, key, colorKey, always, cb)
 	return btn
 end
 
+local function DMAttachTooltip(frame, tooltipKey)
+	if frame == nil or tooltipKey == nil then return end
+	local function ShowTooltip(sel)
+		GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
+		GameTooltip:SetText(DarkMode:Trans(tooltipKey), 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end
+
+	local function HideTooltip(sel)
+		if GameTooltip:GetOwner() == sel then GameTooltip:Hide() end
+	end
+
+	frame:HookScript("OnEnter", ShowTooltip)
+	frame:HookScript("OnLeave", HideTooltip)
+	frame:HookScript("OnHide", HideTooltip)
+end
+
 local function DMAddCheckbox(key, default, func, added, tooltip)
 	return dmSettings:AddCheckbox({
 		["label"] = "LID_" .. key,
@@ -521,6 +538,26 @@ local function DMBuildElementList()
 				local function IsAnyGlowEnabled()
 					return IsReplaceEnabled() and (DarkMode:IsEnabled("TARGETAURAPURGEGLOW", false) or DarkMode:IsEnabled("TARGETAURADISPELGLOW", false))
 				end
+
+				local minScale, maxScale = DarkMode:GetTargetAuraScaleRange()
+				local scaleSlider = dmSettings:AddDependency(dmSettings:AddSlider({
+					["label"] = "LID_TARGETAURASCALE",
+					["search"] = "TARGETAURASCALE",
+					["added"] = "2026-12-10",
+					["whatsNew"] = "LID_TARGETAURASCALE_TOOLTIP",
+					["min"] = minScale,
+					["max"] = maxScale,
+					["step"] = 5,
+					["decimals"] = 0,
+					["value"] = DarkMode:GetTargetAuraScale(),
+					["func"] = function(value)
+						DarkMode:DMSV("TARGETAURASCALE", value)
+						if DarkMode.UpdateTargetAuraSizes then DarkMode:UpdateTargetAuraSizes() end
+					end
+				}), IsReplaceEnabled)
+				dmSettings:AddRequirement(scaleSlider, replace)
+				DMAttachTooltip(scaleSlider, "LID_TARGETAURASCALE_TOOLTIP")
+				DMAttachTooltip(scaleSlider and scaleSlider.slider, "LID_TARGETAURASCALE_TOOLTIP")
 
 				DarkMode:EnsureTargetAuraGlowColors()
 				for _, key in ipairs({"TARGETAURAPURGEGLOW", "TARGETAURADISPELGLOW"}) do
