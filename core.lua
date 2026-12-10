@@ -572,6 +572,7 @@ function DarkMode:UpdateColors()
 	DarkMode:UpdateWindowButtons()
 	if GameMenuFrame and GameMenuFrame:IsShown() then DarkMode:UpdateGameMenuButtons(GameMenuFrame) end
 	DarkMode:UpdateBBFCastbarBorders()
+	DarkMode:ColorNameplates()
 	DarkMode:UpdateAuraButtonTooltip()
 	if DarkMode.UpdateTargetAuraBorders then DarkMode:UpdateTargetAuraBorders() end
 	if DarkMode.UpdateTargetAuraPreview then DarkMode:UpdateTargetAuraPreview() end
@@ -1917,55 +1918,80 @@ if TargetFrame_UpdateBuffAnchor then
 	end)
 end
 
-local nameplateIds = {}
-local failedNameplateIds = {}
+local coloredNameplates = setmetatable({}, {__mode = "k"})
 local npf = CreateFrame("FRAME")
 npf:RegisterEvent("NAME_PLATE_UNIT_ADDED")
-function DarkMode:ColorNameplate(id)
-	if nameplateIds[id] == nil and _G["NamePlate" .. id] then
-		DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.PlayerLevelDiffFrame.playerLevelDiffIcon", "np")
-		if _G["NamePlate" .. id]["UnitFrame"] and _G["NamePlate" .. id]["UnitFrame"]["HealthBarsContainer"] and _G["NamePlate" .. id]["UnitFrame"]["HealthBarsContainer"]["border"] then
-			nameplateIds[id] = true
-			DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.HealthBarsContainer.border", "np")
-		elseif _G["NamePlate" .. id]["UnitFrame"] and _G["NamePlate" .. id]["UnitFrame"]["HealthBarsContainer"] and _G["NamePlate" .. id]["UnitFrame"]["HealthBarsContainer"]["healthBar"] and _G["NamePlate" .. id]["UnitFrame"]["HealthBarsContainer"]["healthBar"]["bgTexture"] then
-			nameplateIds[id] = true
-			DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.HealthBarsContainer.healthBar.bgTexture", "np")
-			if _G["NamePlate" .. id]["UnitFrame"] and _G["NamePlate" .. id]["UnitFrame"]["CastBarsContainer"] and _G["NamePlate" .. id]["UnitFrame"]["CastBarsContainer"]["castBar"] and _G["NamePlate" .. id]["UnitFrame"]["CastBarsContainer"]["castBar"]["Background"] then DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.CastBarsContainer.castBar.Background", "np") end
-		elseif _G["NamePlate" .. id]["UnitFrame"] and _G["NamePlate" .. id]["UnitFrame"]["HealthBarsContainer"] then
-			nameplateIds[id] = true
-			DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.HealthBarsContainer", "np")
-		elseif _G["NamePlate" .. id]["UnitFrame"] and _G["NamePlate" .. id]["UnitFrame"]["healthBar"] then
-			nameplateIds[id] = true
-			DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.healthBar.border", "np")
-			DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.CastBar.Border", "np")
-			DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.CastBar.BorderShield", "np")
+function DarkMode:ColorNameplate(plateOrUnit)
+	if plateOrUnit == nil or DarkMode:IsSecret(plateOrUnit) then return false end
+	local plate = nil
+	if type(plateOrUnit) == "table" or type(plateOrUnit) == "userdata" then
+		plate = plateOrUnit
+	elseif type(plateOrUnit) == "string" then
+		if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+			plate = C_NamePlate.GetNamePlateForUnit(plateOrUnit)
+		else
+			local id = string.match(plateOrUnit, "^nameplate(%d+)$") or plateOrUnit
+			plate = _G["NamePlate" .. id]
 		end
-
-		if nameplateIds[id] ~= nil and _G["NamePlate" .. id]["UnitFrame"] and _G["NamePlate" .. id]["UnitFrame"]["castBar"] and _G["NamePlate" .. id]["UnitFrame"]["castBar"]["border"] then DarkMode:FindTexturesByName("NamePlate" .. id .. ".UnitFrame.castBar.border", "np") end
+	elseif type(plateOrUnit) == "number" then
+		plate = _G["NamePlate" .. plateOrUnit]
 	end
-	return nameplateIds[id] ~= nil
+
+	if not plate or DarkMode:IsForbidden(plate) then return false end
+	local unitFrame = plate.UnitFrame
+	if not unitFrame or DarkMode:IsForbidden(unitFrame) then return false end
+	local levelDiff = unitFrame.PlayerLevelDiffFrame and unitFrame.PlayerLevelDiffFrame.playerLevelDiffIcon
+	if coloredNameplates[unitFrame] then
+		if levelDiff and levelDiff.SetVertexColor and not DMTextures["np"][levelDiff] then DarkMode:UpdateColor(levelDiff, "np") end
+		return true
+	end
+
+	if levelDiff then DarkMode:FindTextures(levelDiff, "np") end
+	local hbc = unitFrame.HealthBarsContainer
+	if hbc and hbc.border then
+		coloredNameplates[unitFrame] = true
+		DarkMode:FindTextures(hbc.border, "np")
+	elseif hbc and hbc.healthBar and hbc.healthBar.bgTexture then
+		coloredNameplates[unitFrame] = true
+		DarkMode:FindTextures(hbc.healthBar.bgTexture, "np")
+		if unitFrame.CastBarsContainer and unitFrame.CastBarsContainer.castBar and unitFrame.CastBarsContainer.castBar.Background then DarkMode:FindTextures(unitFrame.CastBarsContainer.castBar.Background, "np") end
+	elseif hbc then
+		coloredNameplates[unitFrame] = true
+		DarkMode:FindTextures(hbc, "np")
+	elseif unitFrame.healthBar then
+		coloredNameplates[unitFrame] = true
+		if unitFrame.healthBar.border then DarkMode:FindTextures(unitFrame.healthBar.border, "np") end
+		if unitFrame.CastBar then
+			if unitFrame.CastBar.Border then DarkMode:FindTextures(unitFrame.CastBar.Border, "np") end
+			if unitFrame.CastBar.BorderShield then DarkMode:FindTextures(unitFrame.CastBar.BorderShield, "np") end
+		end
+	end
+
+	if coloredNameplates[unitFrame] and unitFrame.castBar and unitFrame.castBar.border then DarkMode:FindTextures(unitFrame.castBar.border, "np") end
+	return coloredNameplates[unitFrame] == true
+end
+
+function DarkMode:ColorNameplates()
+	if DarkMode:DMGV("COLORMODENP", 1) == DarkMode:GetColorModeID("Off") then return end
+	if not C_NamePlate or not C_NamePlate.GetNamePlates then return end
+	for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+		DarkMode:ColorNameplate(plate)
+	end
 end
 
 npf:SetScript("OnEvent", function(self, event, name, ...)
 	if DarkMode:DMGV("COLORMODENP", 1) == DarkMode:GetColorModeID("Off") then return end
-	local id = string.sub(name, 10)
-	local worked = DarkMode:ColorNameplate(id)
-	if not worked then
-		DarkMode:After(0.16, function()
-			DarkMode:Debug(5, "NAME_PLATE_UNIT_ADDED 1")
-			worked = DarkMode:ColorNameplate(id)
-			if not worked then
-				DarkMode:After(0.31, function()
-					DarkMode:Debug(5, "NAME_PLATE_UNIT_ADDED 2")
-					worked = DarkMode:ColorNameplate(id)
-					if not worked and failedNameplateIds[id] == nil then
-						failedNameplateIds[id] = true
-						--DarkMode:MSG("FAILED TO ADD DARKMODE ON NAMEPLATE", id, "If custom nameplates are installed, set Nameplates to 'Off' in DarkMode")
-					end
-				end, "NAME_PLATE_UNIT_ADDED 2")
-			end
-		end, "NAME_PLATE_UNIT_ADDED 1")
+	if DarkMode:ColorNameplate(name) then return end
+	local delays = {0, 0.16, 0.31}
+	local retry
+	retry = function(step)
+		DarkMode:After(delays[step], function()
+			DarkMode:Debug(5, "NAME_PLATE_UNIT_ADDED " .. (step - 1))
+			if not DarkMode:ColorNameplate(name) and delays[step + 1] then retry(step + 1) end
+		end, "NAME_PLATE_UNIT_ADDED " .. (step - 1))
 	end
+
+	retry(1)
 end)
 
 function DarkMode:InitQuestBackgrounds()
@@ -3154,6 +3180,7 @@ function DarkMode:Event(event, ...)
 			DarkMode:After(0.1, function()
 				DarkMode:Debug(5, "setup")
 				DarkMode:SearchUi("setup")
+				DarkMode:ColorNameplates()
 				DarkMode:UpdateBBFCastbarBorders()
 				DarkMode:UpdateObjectiveTrackerButton()
 				DarkMode:After(0.05, function()
