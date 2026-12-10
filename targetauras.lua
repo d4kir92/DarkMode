@@ -18,13 +18,18 @@ local TA = {
 			["forceNewLine"] = false
 		},
 		{
-			["key"] = "FirstOther",
+			["key"] = "FirstShowAll",
 			["layoutIndex"] = 2,
 			["forceNewLine"] = false
 		},
 		{
-			["key"] = "Second",
+			["key"] = "FirstOther",
 			["layoutIndex"] = 3,
+			["forceNewLine"] = false
+		},
+		{
+			["key"] = "Second",
+			["layoutIndex"] = 4,
 			["forceNewLine"] = true
 		}
 	},
@@ -626,9 +631,27 @@ function TA:AddGroup(host, key, size, layoutIndex, forceNewLine)
 	})
 end
 
+function TA:GetCVarBool(name)
+	if type(GetCVarBool) == "function" then return TA:Bool(GetCVarBool, name) == true end
+	if C_CVar and type(C_CVar.GetCVarBool) == "function" then return TA:Bool(C_CVar.GetCVarBool, name) == true end
+	return false
+end
+
+function TA:RegisterCVarWatch()
+	if TA.cvarWatched then return end
+	if CVarCallbackRegistry and type(CVarCallbackRegistry.RegisterCallback) == "function" then
+		TA.cvarWatched = true
+		CVarCallbackRegistry:RegisterCallback("noBuffDebuffFilterOnTarget", function()
+			for _, host in pairs(TA.frames) do
+				pcall(TA.Configure, TA, host)
+			end
+		end)
+	end
+end
+
 function TA:ShouldHideOtherDebuffs(unit, friendly)
 	if friendly then return false end
-	if GetCVarBool and TA:Bool(GetCVarBool, "noBuffDebuffFilterOnTarget") then return false end
+	if TA:GetCVarBool("noBuffDebuffFilterOnTarget") then return false end
 	if TA:Bool(UnitIsUnit, "player", unit) then return false end
 	if TA:Bool(UnitIsPlayer, unit) then return false end
 	if UnitIsOtherPlayersPet and TA:Bool(UnitIsOtherPlayersPet, unit) then return false end
@@ -641,10 +664,12 @@ function TA:BuffsDisabled()
 end
 
 function TA:SetGroup(container, key, filter, maxCount, candidates)
-	if filter == nil then maxCount = 0 end
+	local enabled = filter ~= nil and maxCount ~= nil and maxCount > 0
+	if not enabled then maxCount = 0 end
 	if filter then container:SetAuraGroupFilterString(key, filter) end
-	container:SetAuraGroupCandidateFilters(key, candidates)
+	container:SetAuraGroupCandidateFilters(key, enabled and candidates or nil)
 	container:SetAuraGroupMaxFrameCount(key, maxCount)
+	if type(container.SetAuraGroupEnabled) == "function" then container:SetAuraGroupEnabled(key, enabled) end
 end
 
 function TA:Configure(host)
@@ -661,20 +686,30 @@ function TA:Configure(host)
 	local nameplate = AF.IncludeNameplateOnly
 	local player = AF.Player
 	if friendly then
-		TA:SetGroup(container, "FirstMine", nil, maxBuffs)
+		TA:SetGroup(container, "FirstMine", nil, 0)
+		TA:SetGroup(container, "FirstShowAll", nil, 0)
 		TA:SetGroup(container, "FirstOther", TA:Filter(helpful), maxBuffs)
 		TA:SetGroup(container, "Second", TA:Filter(harmful, nameplate), maxDebuffs)
 	else
 		local hideOthers = TA:ShouldHideOtherDebuffs(unit, friendly)
-		local otherCandidates = nil
 		if hideOthers then
-			otherCandidates = {
+			TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs, {
+				["isFromPlayerOrPlayerPet"] = true,
+				["nameplateShowAll"] = false
+			})
+			TA:SetGroup(container, "FirstShowAll", TA:Filter(harmful, nameplate), maxDebuffs, {
+				["isFromPlayerOrPlayerPet"] = true,
+				["nameplateShowAll"] = true
+			})
+			TA:SetGroup(container, "FirstOther", TA:Filter(harmful, nameplate), maxDebuffs, {
 				["isFromPlayerOrPlayerPet"] = false
-			}
+			})
+		else
+			TA:SetGroup(container, "FirstMine", nil, 0)
+			TA:SetGroup(container, "FirstShowAll", nil, 0)
+			TA:SetGroup(container, "FirstOther", TA:Filter(harmful, nameplate), maxDebuffs)
 		end
 
-		TA:SetGroup(container, "FirstMine", hideOthers and TA:Filter(harmful, player, nameplate) or nil, maxDebuffs)
-		TA:SetGroup(container, "FirstOther", TA:Filter(harmful, nameplate), maxDebuffs, otherCandidates)
 		TA:SetGroup(container, "Second", TA:Filter(helpful), maxBuffs)
 	end
 
@@ -692,7 +727,7 @@ function TA:Configure(host)
 	if frame.GetEffectiveScale and UIParent:GetEffectiveScale() > 0 then container:SetScale(frame:GetEffectiveScale() / UIParent:GetEffectiveScale()) end
 	container:SetFrameStrata(frame:GetFrameStrata())
 	container:SetFrameLevel(frame:GetFrameLevel() + 30)
-	container:SetShown(frame:IsShown())
+	container:SetShown(frame:IsShown() and (maxBuffs > 0 or maxDebuffs > 0))
 	container:UpdateAllAuras()
 end
 
@@ -753,6 +788,7 @@ function TA:Setup(frame, unit)
 	hooksecurefunc(frame, "SetScale", Refresh)
 	frame:HookScript("OnShow", Refresh)
 	frame:HookScript("OnHide", function() container:Hide() end)
+	TA:RegisterCVarWatch()
 	Refresh()
 end
 
