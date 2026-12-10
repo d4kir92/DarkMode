@@ -547,26 +547,21 @@ function TA:Configure(host)
 	local harmful = AF.Harmful
 	local nameplate = AF.IncludeNameplateOnly
 	local player = AF.Player
-	local notPlayer = "!" .. player
-	local otherCandidates = nil
-	if TA:ShouldHideOtherDebuffs(unit, friendly) then
-		otherCandidates = {
-			["isFromPlayerOrPlayerPet"] = false
-		}
-	end
-
-	local split = TA:Filter(helpful, notPlayer) ~= nil
-	if not split then
-		notPlayer = nil
-		otherCandidates = nil
-	end
 	if friendly then
-		TA:SetGroup(container, "FirstMine", split and TA:Filter(helpful, player) or nil, maxBuffs)
-		TA:SetGroup(container, "FirstOther", TA:Filter(helpful, notPlayer), maxBuffs)
+		TA:SetGroup(container, "FirstMine", nil, maxBuffs)
+		TA:SetGroup(container, "FirstOther", TA:Filter(helpful), maxBuffs)
 		TA:SetGroup(container, "Second", TA:Filter(harmful, nameplate), maxDebuffs)
 	else
-		TA:SetGroup(container, "FirstMine", split and TA:Filter(harmful, player, nameplate) or nil, maxDebuffs)
-		TA:SetGroup(container, "FirstOther", TA:Filter(harmful, notPlayer, nameplate), maxDebuffs, otherCandidates)
+		local hideOthers = TA:ShouldHideOtherDebuffs(unit, friendly)
+		local otherCandidates = nil
+		if hideOthers then
+			otherCandidates = {
+				["isFromPlayerOrPlayerPet"] = false
+			}
+		end
+
+		TA:SetGroup(container, "FirstMine", hideOthers and TA:Filter(harmful, player, nameplate) or nil, maxDebuffs)
+		TA:SetGroup(container, "FirstOther", TA:Filter(harmful, nameplate), maxDebuffs, otherCandidates)
 		TA:SetGroup(container, "Second", TA:Filter(helpful), maxBuffs)
 	end
 
