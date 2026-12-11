@@ -116,7 +116,7 @@ function TA:BuildGroupLayout(size, layoutIndex, forceNewLine)
 	return {
 		["elementSpacing"] = spacing,
 		["lineSpacing"] = spacing,
-		["groupSpacing"] = spacing,
+		["groupSpacing"] = 0,
 		["groupLineSpacing"] = spacing,
 		["forceNewLine"] = forceNewLine,
 		["elementWidth"] = size,
@@ -685,25 +685,49 @@ function TA:Configure(host)
 	local harmful = AF.Harmful
 	local nameplate = AF.IncludeNameplateOnly
 	local player = AF.Player
+	local notPlayer = (AuraUtil.AuraFilterNegationPrefix or "!") .. player
+	local canSplit = TA:Filter(helpful, notPlayer) ~= nil
 	if friendly then
-		TA:SetGroup(container, "FirstMine", nil, 0)
-		TA:SetGroup(container, "FirstShowAll", nil, 0)
-		TA:SetGroup(container, "FirstOther", TA:Filter(helpful), maxBuffs)
+		if canSplit then
+			TA:SetGroup(container, "FirstMine", TA:Filter(helpful, player), maxBuffs)
+			TA:SetGroup(container, "FirstShowAll", nil, 0)
+			TA:SetGroup(container, "FirstOther", TA:Filter(helpful, notPlayer), maxBuffs)
+		else
+			TA:SetGroup(container, "FirstMine", nil, 0)
+			TA:SetGroup(container, "FirstShowAll", nil, 0)
+			TA:SetGroup(container, "FirstOther", TA:Filter(helpful), maxBuffs)
+		end
+
 		TA:SetGroup(container, "Second", TA:Filter(harmful, nameplate), maxDebuffs)
 	else
 		local hideOthers = TA:ShouldHideOtherDebuffs(unit, friendly)
 		if hideOthers then
-			TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs, {
-				["isFromPlayerOrPlayerPet"] = true,
-				["nameplateShowAll"] = false
-			})
-			TA:SetGroup(container, "FirstShowAll", TA:Filter(harmful, nameplate), maxDebuffs, {
-				["isFromPlayerOrPlayerPet"] = true,
-				["nameplateShowAll"] = true
-			})
-			TA:SetGroup(container, "FirstOther", TA:Filter(harmful, nameplate), maxDebuffs, {
-				["isFromPlayerOrPlayerPet"] = false
-			})
+			if canSplit then
+				TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs)
+				TA:SetGroup(container, "FirstShowAll", TA:Filter(harmful, notPlayer, nameplate), maxDebuffs, {
+					["isFromPlayerOrPlayerPet"] = true,
+					["nameplateShowAll"] = true
+				})
+				TA:SetGroup(container, "FirstOther", TA:Filter(harmful, notPlayer, nameplate), maxDebuffs, {
+					["isFromPlayerOrPlayerPet"] = false
+				})
+			else
+				TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs, {
+					["isFromPlayerOrPlayerPet"] = true,
+					["nameplateShowAll"] = false
+				})
+				TA:SetGroup(container, "FirstShowAll", TA:Filter(harmful, nameplate), maxDebuffs, {
+					["isFromPlayerOrPlayerPet"] = true,
+					["nameplateShowAll"] = true
+				})
+				TA:SetGroup(container, "FirstOther", TA:Filter(harmful, nameplate), maxDebuffs, {
+					["isFromPlayerOrPlayerPet"] = false
+				})
+			end
+		elseif canSplit then
+			TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs)
+			TA:SetGroup(container, "FirstShowAll", nil, 0)
+			TA:SetGroup(container, "FirstOther", TA:Filter(harmful, notPlayer, nameplate), maxDebuffs)
 		else
 			TA:SetGroup(container, "FirstMine", nil, 0)
 			TA:SetGroup(container, "FirstShowAll", nil, 0)
