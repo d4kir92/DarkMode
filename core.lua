@@ -557,6 +557,23 @@ function DarkMode:UpdateWindowButtons()
 		updateButton(controls.MinimizeButton)
 	end
 	if mapResize then updateButton(mapResize.MapUtilsFullscreenButton, true) end
+	for i = 1, 4 do
+		local popup = _G["StaticPopup" .. i]
+		if popup then
+			updateButton(popup.CloseButton or _G["StaticPopup" .. i .. "CloseButton"])
+			updateButton(popup.ExtraButton or popup.extraButton or _G["StaticPopup" .. i .. "ExtraButton"])
+			local container = popup.ButtonContainer
+			for j = 1, 4 do
+				updateButton((container and container["Button" .. j]) or popup["button" .. j] or _G["StaticPopup" .. i .. "Button" .. j])
+			end
+		end
+	end
+
+	local destroyFrame = DarkMode.dmLeatrixDestroyFrame
+	if destroyFrame then
+		updateButton(destroyFrame.yes)
+		updateButton(destroyFrame.no)
+	end
 end
 
 function DarkMode:UpdateColors()
@@ -2548,6 +2565,56 @@ function DarkMode:SetupLeatrixMapsBorder()
 	end
 end
 
+function DarkMode:IsLeatrixDestroyFrame(frame)
+	if type(frame) ~= "table" or DarkMode:IsForbidden(frame) then return false end
+	if DarkMode:GetName(frame) ~= nil then return false end
+	if frame.GetFrameStrata == nil or frame:GetFrameStrata() ~= "FULLSCREEN_DIALOG" then return false end
+	return type(rawget(frame, "yes")) == "table" and type(rawget(frame, "no")) == "table" and type(rawget(frame, "alert")) == "table" and type(rawget(frame, "base")) == "table" and type(rawget(frame, "dialog")) == "table"
+end
+
+function DarkMode:ColorLeatrixDestroyFrame()
+	local frame = DarkMode.dmLeatrixDestroyFrame
+	if frame == nil and UIParent and UIParent.GetChildren then
+		DarkMode:ForeachChildren(UIParent, function(child)
+			if DarkMode:IsLeatrixDestroyFrame(child) then
+				frame = child
+				return true
+			end
+		end, "LeatrixDestroy")
+	end
+
+	if frame == nil then return false end
+	DarkMode.dmLeatrixDestroyFrame = frame
+	if DarkMode.dmLeatrixDestroyEvent then DarkMode.dmLeatrixDestroyEvent:UnregisterEvent("DELETE_ITEM_CONFIRM") end
+	if frame.border then DarkMode:UpdateColor(frame.border, "frames") end
+	if frame.bg then DarkMode:UpdateColor(frame.bg, "frames") end
+	if frame.GetChildren then
+		DarkMode:ForeachChildren(frame, function(child)
+			if type(child) == "table" and not DarkMode:IsForbidden(child) and child.backdropInfo and child.backdropInfo.edgeFile then
+				DarkMode:ColorBackdropEdges(child)
+				if child.Center then DarkMode:UpdateColor(child.Center, "frames") end
+			end
+		end, "LeatrixDestroy")
+	end
+
+	DarkMode:UpdateWindowButtons()
+	return true
+end
+
+function DarkMode:SetupLeatrixDestroyFrame()
+	if not DarkMode:IsAddOnLoaded("Leatrix_Plus") or DarkMode.dmLeatrixDestroyEvent then return end
+	local eventFrame = CreateFrame("Frame")
+	DarkMode.dmLeatrixDestroyEvent = eventFrame
+	DarkMode:RegisterEvent(eventFrame, "DELETE_ITEM_CONFIRM")
+	DarkMode:OnEvent(eventFrame, function()
+		if not DarkMode:ColorLeatrixDestroyFrame() then
+			DarkMode:After(0, function()
+				if not DarkMode:ColorLeatrixDestroyFrame() then DarkMode:After(0.05, function() DarkMode:ColorLeatrixDestroyFrame() end, "LeatrixDestroy") end
+			end, "LeatrixDestroy")
+		end
+	end, "LeatrixDestroy")
+end
+
 function DarkMode:SetupMapUtilsSimpleMapFrame()
 	if not WorldMapFrame or not WorldMapFrame.HookScript then return end
 	if not WorldMapFrame.dmMapUtilsSimpleHook then
@@ -2808,6 +2875,7 @@ function DarkMode:Event(event, ...)
 			if DarkMode:GetWoWBuild() == "RETAIL" then DarkMode:After(1, function() DarkMode:SetupPlayerDragon() end, "PlayerDragon") end
 			if DarkMode:GetWoWBuild() == "RETAIL" then DarkMode:After(1, function() DarkMode:SetupTargetDragon() end, "TargetDragon") end
 			DarkMode:After(1, function() DarkMode:SetupLeatrixMapsBorder() end, "LeatrixMapsBorder")
+			DarkMode:SetupLeatrixDestroyFrame()
 			DarkMode:After(1, function() DarkMode:SetupMapUtilsSimpleMapFrame() end, "MapUtilsSimpleMapFrame")
 			DarkMode:After(1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars")
 
@@ -3253,6 +3321,7 @@ function DarkMode:Event(event, ...)
 		if from == "Blizzard_CompactRaidFrames" then DarkMode:SetupUnitFrameBuffBorders() end
 		if from == "Blizzard_CooldownViewer" then DarkMode:SetupCooldownViewerBars() end
 		if from == "Blizzard_GamepadActionBars" then DarkMode:After(0.1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars") end
+		if from == "Leatrix_Plus" then DarkMode:SetupLeatrixDestroyFrame() end
 		if InspectFrame and not inspectFound then
 			inspectFound = true
 			DarkMode:After(0.1, function()
