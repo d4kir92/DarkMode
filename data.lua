@@ -30,7 +30,7 @@ function DarkMode:GetDMRepeatingFrames2()
 	return DMNineSliceParts
 end
 
-local DMRepeatingFrames = {"", ".Bg.TopSection", ".Bg.BottomEdge", "Inset", "Inset.Bg", "Inset.NineSlice"}
+local DMRepeatingFrames = {"", ".Bg.TopSection", ".Bg.BottomEdge", ".Bg.BottomLeft", ".Bg.BottomRight", "Inset", "Inset.Bg", "Inset.NineSlice"}
 DMAppend(DMRepeatingFrames, DMPrefixed("Inset.NineSlice.", DMNineSliceParts))
 tinsert(DMRepeatingFrames, ".NineSlice")
 DMAppend(DMRepeatingFrames, DMPrefixed(".NineSlice.", DMNineSliceParts))
@@ -304,6 +304,21 @@ local DMCastbarRetail = {
 	"FocusFrameSpellBar.Background",
 	"FocusFrameSpellBar.Border",
 	"FocusFrameSpellBar.TextBorder",
+	"Boss1TargetFrameSpellBar.Background",
+	"Boss1TargetFrameSpellBar.Border",
+	"Boss1TargetFrameSpellBar.TextBorder",
+	"Boss2TargetFrameSpellBar.Background",
+	"Boss2TargetFrameSpellBar.Border",
+	"Boss2TargetFrameSpellBar.TextBorder",
+	"Boss3TargetFrameSpellBar.Background",
+	"Boss3TargetFrameSpellBar.Border",
+	"Boss3TargetFrameSpellBar.TextBorder",
+	"Boss4TargetFrameSpellBar.Background",
+	"Boss4TargetFrameSpellBar.Border",
+	"Boss4TargetFrameSpellBar.TextBorder",
+	"Boss5TargetFrameSpellBar.Background",
+	"Boss5TargetFrameSpellBar.Border",
+	"Boss5TargetFrameSpellBar.TextBorder",
 	"PetCastingBarFrame.Border",
 }
 
@@ -311,8 +326,18 @@ local DMCastbarRetail = {
 local DMCastbarNonRetail = {
 	"TargetFrameSpellBar.Border",
 	"FocusFrameSpellBar.Border",
+	"Boss1TargetFrameSpellBar.Border",
+	"Boss2TargetFrameSpellBar.Border",
+	"Boss3TargetFrameSpellBar.Border",
+	"Boss4TargetFrameSpellBar.Border",
+	"Boss5TargetFrameSpellBar.Border",
 	"TargetFrameSpellBar.BorderShield",
 	"FocusFrameSpellBar.BorderShield",
+	"Boss1TargetFrameSpellBar.BorderShield",
+	"Boss2TargetFrameSpellBar.BorderShield",
+	"Boss3TargetFrameSpellBar.BorderShield",
+	"Boss4TargetFrameSpellBar.BorderShield",
+	"Boss5TargetFrameSpellBar.BorderShield",
 	"PetCastingBarFrame.Border",
 	"PetCastingBarFrame.BorderShield",
 }
@@ -350,6 +375,7 @@ local DMUiAddons = {
 		"SpecBisTooltipSettings",
 		"TankHelperSettings",
 		"ThreatMeterSettings",
+		"ThreatMeterEditModeOptions.Border",
 		"TooltipUtilsSettings",
 		"UnitFrameUtilsSettings",
 	},
@@ -584,7 +610,9 @@ local DMFrames = {
 	},
 	["Bags"] = {
 		"BackpackTokenFrame",
+		"BackpackTokenFrame.Border",
 		"ContainerFrame1",
+		"ContainerFrame1.MoneyFrame.Border",
 		"ContainerFrame2",
 		"ContainerFrame3",
 		"ContainerFrame4",
@@ -596,7 +624,9 @@ local DMFrames = {
 		"ContainerFrame10",
 		"ContainerFrame11",
 		"ContainerFrame12",
+		"ContainerFrame13",
 		"ContainerFrameCombinedBags",
+		"ContainerFrameCombinedBags.MoneyFrame.Border",
 	},
 	["Trade"] = {
 		"TradeFrame",

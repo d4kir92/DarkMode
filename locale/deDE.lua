@@ -58,6 +58,8 @@ DarkMode:AddTrans("deDE", "LID_MASKBUFFSANDDEBUFFS", "Zusätzlichen Rand für Bu
 DarkMode:AddTrans("deDE", "LID_MASKBUFFSANDDEBUFFS_TOOLTIP", "Blizzards Buffs und Debuffs haben keinen eigenen Rand, der Rand ist Teil des Symbols. DarkMode legt einen zusätzlichen (falschen) Rand darüber, damit er eingefärbt werden kann.")
 DarkMode:AddTrans("deDE", "LID_MASKMINIMAPBUTTONS", "Zusätzlichen Rand für Minimapknöpfe hinzufügen")
 DarkMode:AddTrans("deDE", "LID_MASKMINIMAPBUTTONS_TOOLTIP", "Blizzards Minimapknöpfe haben keinen eigenen Rand, der Rand ist Teil des Symbols. DarkMode legt einen zusätzlichen (falschen) Rand darüber, damit er eingefärbt werden kann.")
+DarkMode:AddTrans("deDE", "LID_MASKTEMPENCHANTS", "Rand bei temporären Verzauberungen")
+DarkMode:AddTrans("deDE", "LID_MASKTEMPENCHANTS_TOOLTIP", "Zeichnet den DarkMode-Rand über temporäre Waffenverzauberungen (z. B. Schurkengifte, Waffenöle und Wetzsteine). Ausschalten, um Blizzards standardmäßigen violetten Rand zu behalten.")
 DarkMode:AddTrans("deDE", "LID_MMBTN", "Minimapknopf anzeigen")
 DarkMode:AddTrans("deDE", "LID_More Dark", "Mehr Dunkel")
 DarkMode:AddTrans("deDE", "LID_More Darker", "Mehr Dunkler")

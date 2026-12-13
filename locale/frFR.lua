@@ -58,6 +58,8 @@ DarkMode:AddTrans("frFR", "LID_MASKBUFFSANDDEBUFFS", "Ajouter une bordure suppl�
 DarkMode:AddTrans("frFR", "LID_MASKBUFFSANDDEBUFFS_TOOLTIP", "Les bienfaits et méfaits de Blizzard n'ont pas de bordure propre, la bordure fait partie de l'icône. DarkMode dessine une bordure supplémentaire (factice) par-dessus pour pouvoir la colorer.")
 DarkMode:AddTrans("frFR", "LID_MASKMINIMAPBUTTONS", "Ajouter une bordure supplémentaire aux boutons de la minimap")
 DarkMode:AddTrans("frFR", "LID_MASKMINIMAPBUTTONS_TOOLTIP", "Les boutons de la minicarte de Blizzard n'ont pas de bordure propre, la bordure fait partie de l'icône. DarkMode dessine une bordure supplémentaire (factice) par-dessus pour pouvoir la colorer.")
+DarkMode:AddTrans("frFR", "LID_MASKTEMPENCHANTS", "Bordure sur les enchantements temporaires")
+DarkMode:AddTrans("frFR", "LID_MASKTEMPENCHANTS_TOOLTIP", "Affiche la bordure de DarkMode sur les enchantements d'arme temporaires (comme les poisons de voleur, les huiles d'arme et les pierres à aiguiser). Désactivez cette option pour conserver la bordure violette par défaut de Blizzard.")
 DarkMode:AddTrans("frFR", "LID_MMBTN", "Afficher le bouton de la minimap")
 DarkMode:AddTrans("frFR", "LID_More Dark", "Plus sombre")
 DarkMode:AddTrans("frFR", "LID_More Darker", "Encore plus sombre")

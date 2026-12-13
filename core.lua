@@ -476,9 +476,31 @@ function DarkMode:UpdateButtonSurfaceColors(textures, r, g, b, a)
 	end
 end
 
-function DarkMode:UpdateObjectiveTrackerButton()
-	local header = ObjectiveTrackerFrame and ObjectiveTrackerFrame.Header
-	local button = header and header.MinimizeButton
+local dmCollapseBorders = setmetatable({}, {__mode = "k"})
+local dmQueueStatusBorders = setmetatable({}, {__mode = "k"})
+local dmBagContainers = {
+	["containers"] = setmetatable({}, {__mode = "k"}),
+	["hookedButtons"] = setmetatable({}, {__mode = "k"}),
+	["emptySlotIcons"] = setmetatable({}, {__mode = "k"}),
+	["emptyBagIcons"] = setmetatable({}, {__mode = "k"}),
+}
+local dmDamageMeter = {
+	["windows"] = setmetatable({}, {__mode = "k"}),
+	["scrollBoxes"] = setmetatable({}, {__mode = "k"}),
+	["dropdowns"] = setmetatable({}, {__mode = "k"}),
+	["overlays"] = setmetatable({}, {__mode = "k"}),
+	["minimizeButtons"] = setmetatable({}, {__mode = "k"}),
+	["threatFrames"] = setmetatable({}, {__mode = "k"}),
+	["threatChildCount"] = setmetatable({}, {__mode = "k"}),
+	["hooked"] = setmetatable({}, {__mode = "k"}),
+	["menuHooked"] = false,
+	["threatEventsHooked"] = false,
+	["scrollBoxOwner"] = {},
+	["menuOwner"] = {},
+	["editModeOwner"] = {},
+}
+
+function DarkMode:UpdateCollapseButton(button, storeOnButton)
 	if not button or DarkMode:IsForbidden(button) or not button.GetNormalTexture then return end
 	local normal = button:GetNormalTexture()
 	if not normal then return end
@@ -487,17 +509,73 @@ function DarkMode:UpdateObjectiveTrackerButton()
 
 	local r, g, b, a = DarkMode:GetTypeColor("ui")
 	local enabled = r ~= nil and g ~= nil and b ~= nil
-	if enabled and not button.DMBorder then
-		local border = button:CreateTexture(nil, "OVERLAY", nil, 7)
+	local border = storeOnButton and button.DMBorder or dmCollapseBorders[button]
+	if enabled and not border then
+		border = button:CreateTexture(nil, "OVERLAY", nil, 7)
 		border:SetTexture("Interface\\AddOns\\DarkMode\\ObjectiveTrackerButtonBorder.blp")
 		border:SetPoint("TOPLEFT", normal, "TOPLEFT", -1, 1.75)
 		border:SetPoint("BOTTOMRIGHT", normal, "BOTTOMRIGHT", 1.75, -1)
-		button.DMBorder = border
+		if storeOnButton then
+			button.DMBorder = border
+		else
+			dmCollapseBorders[button] = border
+		end
 	end
 
-	if button.DMBorder then
-		button.DMBorder:SetShown(enabled)
-		if enabled then button.DMBorder:SetVertexColor(r, g, b, a) end
+	if border then
+		border:SetShown(enabled)
+		if enabled then border:SetVertexColor(r, g, b, a) end
+	end
+end
+
+function DarkMode:UpdateObjectiveTrackerButton()
+	local header = ObjectiveTrackerFrame and ObjectiveTrackerFrame.Header
+	DarkMode:UpdateCollapseButton(header and header.MinimizeButton, true)
+end
+
+function DarkMode:UpdateQueueStatusButton(btn)
+	btn = btn or getglobal("QueueStatusButton")
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	local r, g, b = DarkMode:GetTypeColor("ui")
+	local enabled = r ~= nil and g ~= nil and b ~= nil
+	local entry = dmQueueStatusBorders[btn]
+	if enabled and not entry then
+		local holder = CreateFrame("Frame", nil, btn)
+		holder:SetAllPoints(btn)
+		local borderOuter = holder:CreateTexture(nil, "OVERLAY", nil, 6)
+		borderOuter:SetTexture("Interface\\AddOns\\DarkMode\\media\\eyeborder")
+		borderOuter:SetPoint("CENTER", holder, "CENTER", 0, 0)
+		local border = holder:CreateTexture(nil, "OVERLAY", nil, 7)
+		border:SetTexture("Interface\\AddOns\\DarkMode\\media\\eyeborder")
+		border:SetPoint("CENTER", holder, "CENTER", 0, 0)
+		entry = {["holder"] = holder, ["border"] = border, ["borderOuter"] = borderOuter}
+		dmQueueStatusBorders[btn] = entry
+		if btn.HookScript then btn:HookScript("OnShow", function(sel) DarkMode:UpdateQueueStatusButton(sel) end) end
+	end
+
+	if entry then
+		local w, h = btn:GetSize()
+		if not w or w <= 0 or DarkMode:IsSecret(w) then w = 45 end
+		if not h or h <= 0 or DarkMode:IsSecret(h) then h = 45 end
+		local yOff = h * 0.01
+		entry.borderOuter:ClearAllPoints()
+		entry.borderOuter:SetPoint("CENTER", entry.holder, "CENTER", 0, yOff)
+		entry.borderOuter:SetSize(w, h)
+		entry.border:ClearAllPoints()
+		entry.border:SetPoint("CENTER", entry.holder, "CENTER", 0, yOff)
+		entry.border:SetSize(w * 0.89, h * 0.89)
+		if btn.GetFrameLevel and entry.holder.SetFrameLevel then
+			local level = btn:GetFrameLevel()
+			if level and not DarkMode:IsSecret(level) then entry.holder:SetFrameLevel(level + 2) end
+		end
+
+		entry.holder:SetShown(enabled)
+		if enabled then
+			for _, tex in ipairs({entry.borderOuter, entry.border}) do
+				local cr, cg, cb, ca = DarkMode:GetTypeColor("ui", tex)
+				DarkMode:SetVertexColor(tex, cr, cg, cb, ca, "ui")
+			end
+		end
 	end
 end
 
@@ -574,6 +652,14 @@ function DarkMode:UpdateWindowButtons()
 		updateButton(destroyFrame.yes)
 		updateButton(destroyFrame.no)
 	end
+
+	for window in pairs(dmDamageMeter.windows) do
+		if not DarkMode:IsForbidden(window) then
+			local container = window.MinimizeContainer
+			local sourceWindow = container and container.SourceWindow
+			if sourceWindow and not DarkMode:IsForbidden(sourceWindow) then updateButton(sourceWindow.CloseButton) end
+		end
+	end
 end
 
 function DarkMode:UpdateColors()
@@ -586,6 +672,10 @@ function DarkMode:UpdateColors()
 		if not DarkMode:IsForbidden(text) then DarkMode:UpdateText(text) end
 	end
 	DarkMode:UpdateObjectiveTrackerButton()
+	DarkMode:UpdateQueueStatusButton()
+	DarkMode:UpdateDamageMeter()
+	DarkMode:SetupImproveAnySkillBars()
+	DarkMode:UpdateBagContainers()
 	DarkMode:UpdateWindowButtons()
 	if GameMenuFrame and GameMenuFrame:IsShown() then DarkMode:UpdateGameMenuButtons(GameMenuFrame) end
 	DarkMode:UpdateBBFCastbarBorders()
@@ -696,7 +786,7 @@ function DarkMode:UpdateBBFCastbarBorders()
 		hooksecurefunc(BBF, "SetupBorderOnFrame", function(frame) DarkMode:ColorBBFCastbarBorder(frame) end)
 	end
 
-	for _, name in ipairs({"PlayerCastingBarFrame", "CastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar"}) do
+	for _, name in ipairs({"PlayerCastingBarFrame", "CastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar", "Boss1TargetFrameSpellBar", "Boss2TargetFrameSpellBar", "Boss3TargetFrameSpellBar", "Boss4TargetFrameSpellBar", "Boss5TargetFrameSpellBar"}) do
 		DarkMode:ColorBBFCastbarBorder(_G[name])
 	end
 
@@ -722,7 +812,7 @@ function DarkMode:UpdateBBFCustomCastbars()
 		end
 	end
 
-	for _, name in ipairs({"PlayerCastingBarFrame", "PetCastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar"}) do
+	for _, name in ipairs({"PlayerCastingBarFrame", "PetCastingBarFrame", "TargetFrameSpellBar", "FocusFrameSpellBar", "Boss1TargetFrameSpellBar", "Boss2TargetFrameSpellBar", "Boss3TargetFrameSpellBar", "Boss4TargetFrameSpellBar", "Boss5TargetFrameSpellBar"}) do
 		local bar = _G[name]
 		if bar then
 			for _, key in ipairs({"Border", "TextBorder", "BorderShield"}) do
@@ -1795,8 +1885,62 @@ tf:SetScript("OnEvent", function()
 	DarkMode:UpdateNameBackgrounds()
 end)
 
+local dmAuraTypeHooked = setmetatable({}, {__mode = "k"})
+
+local function IsTempEnchantAuraButton(btn)
+	if not btn or DarkMode:IsForbidden(btn) then return false end
+	if btn.auraType == "TempEnchant" then return true end
+	if btn.buttonInfo and btn.buttonInfo.auraType == "TempEnchant" then return true end
+	local teBorder = btn.TempEnchantBorder
+	if teBorder and not DarkMode:IsForbidden(teBorder) and teBorder.IsShown then
+		local shown = teBorder:IsShown()
+		if not DarkMode:IsSecret(shown) and shown then return true end
+	end
+
+	return false
+end
+
+function DarkMode:SyncAuraButtonBorder(btn, keepIconCoords)
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	if not dmAuraTypeHooked[btn] and type(btn.UpdateAuraType) == "function" then
+		dmAuraTypeHooked[btn] = true
+		hooksecurefunc(btn, "UpdateAuraType", function(sel)
+			DarkMode:SyncAuraButtonBorder(sel, keepIconCoords)
+		end)
+	end
+
+	local maskAll = DarkMode:IsEnabled("MASKBUFFSANDDEBUFFS", true)
+	local isTempEnchant = IsTempEnchantAuraButton(btn)
+	local shouldShow = maskAll and (not isTempEnchant or DarkMode:IsEnabled("MASKTEMPENCHANTS", true))
+	if shouldShow then
+		if not btn.dmAuraBorder then
+			DarkMode:ColorAuraButton(btn, keepIconCoords)
+		else
+			btn.dmAuraBorder:Show()
+			local icon = btn.Icon or btn.icon or btn
+			if DarkMode:IsEnabled("THINBORDERS", false) and not keepIconCoords and icon.SetTexCoord then
+				local inset = 0.075
+				icon:SetTexCoord(inset, 1 - inset, inset, 1 - inset)
+			end
+		end
+	elseif btn.dmAuraBorder then
+		btn.dmAuraBorder:Hide()
+		local icon = btn.Icon or btn.icon or btn
+		if not keepIconCoords and icon.SetTexCoord then icon:SetTexCoord(0, 1, 0, 1) end
+	end
+end
+
+function DarkMode:UpdateBuffFrameBorders()
+	if BuffFrame and BuffFrame.auraFrames then
+		for _, btn in pairs(BuffFrame.auraFrames) do
+			if btn and not DarkMode:IsForbidden(btn) and not (btn.__MSQ_Mask or btn.__MSQ_Normal or btn.__MSQ_NewNormal) then DarkMode:SyncAuraButtonBorder(btn) end
+		end
+	end
+end
+
 function DarkMode:ColorAuraButton(btn, keepIconCoords)
 	if not btn or DarkMode:IsForbidden(btn) or btn.dmAuraBorder or not DarkMode:IsEnabled("MASKBUFFSANDDEBUFFS", true) then return end
+	if IsTempEnchantAuraButton(btn) and not DarkMode:IsEnabled("MASKTEMPENCHANTS", true) then return end
 	local icon = btn.Icon or btn.icon or btn
 	local thin = DarkMode:IsEnabled("THINBORDERS", false)
 	if thin and not keepIconCoords and icon.SetTexCoord then
@@ -1922,6 +2066,656 @@ function DarkMode:SetupCooldownViewerBars()
 	end
 end
 
+local function AddDamageMeterButtonIconOverlay(btn, tex, leftInset, rightInset, topInset, bottomInset, circular)
+	if not btn or not tex or DarkMode:IsForbidden(btn) or DarkMode:IsForbidden(tex) then return nil end
+	local existing = dmDamageMeter.overlays[tex]
+	if existing then return existing end
+	if not btn.CreateTexture or not btn.CreateMaskTexture or not tex.GetAtlas then return nil end
+	local atlas = tex:GetAtlas()
+	if not atlas then return nil end
+
+	local layer, subLevel = tex:GetDrawLayer()
+	local icon = btn:CreateTexture(nil, layer or "ARTWORK", nil, (subLevel or 0) + 1)
+	icon:SetAtlas(atlas)
+	icon:SetAllPoints(tex)
+
+	local lRatio = leftInset or 0.21
+	local rRatio = rightInset or lRatio
+	local tRatio = topInset or lRatio
+	local bRatio = bottomInset or tRatio
+	local mask = btn:CreateMaskTexture()
+	if circular then
+		mask:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	else
+		mask:SetTexture("Interface\\BUTTONS\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	end
+
+	local function updateMask()
+		local w = tex:GetWidth()
+		if not w or w <= 0 or DarkMode:IsSecret(w) then w = btn:GetWidth() end
+		if not w or w <= 0 or DarkMode:IsSecret(w) then w = 25 end
+		local h = tex:GetHeight()
+		if not h or h <= 0 or DarkMode:IsSecret(h) then h = btn:GetHeight() end
+		if not h or h <= 0 or DarkMode:IsSecret(h) then h = w end
+		mask:ClearAllPoints()
+		mask:SetPoint("TOPLEFT", tex, "TOPLEFT", w * lRatio, -h * tRatio)
+		mask:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", -w * rRatio, h * bRatio)
+	end
+
+	updateMask()
+	icon:AddMaskTexture(mask)
+	icon:SetShown(DarkMode:GetTypeColor("ui") ~= nil)
+	dmDamageMeter.overlays[tex] = icon
+
+	hooksecurefunc(tex, "SetAtlas", function(_, newAtlas)
+		if newAtlas then
+			icon:SetAtlas(newAtlas)
+			updateMask()
+		end
+	end)
+
+	if btn.GetNormalTexture and btn:GetNormalTexture() == tex and type(btn.SetNormalAtlas) == "function" and not dmDamageMeter.hooked[btn] then
+		dmDamageMeter.hooked[btn] = true
+		hooksecurefunc(btn, "SetNormalAtlas", function(sel, newAtlas)
+			local curNorm = sel.GetNormalTexture and sel:GetNormalTexture()
+			if curNorm and not DarkMode:IsForbidden(curNorm) then DarkMode:UpdateColor(curNorm, "ui") end
+			if newAtlas then
+				icon:SetAtlas(newAtlas)
+				updateMask()
+			end
+		end)
+	end
+
+	return icon
+end
+
+local function ColorDamageMeterBackground(bg)
+	if not bg or DarkMode:IsForbidden(bg) then return end
+	if not DarkMode:UpdateColor(bg, "ui") and not dmDamageMeter.hooked[bg] and bg.SetAlpha then
+		dmDamageMeter.hooked[bg] = true
+		hooksecurefunc(bg, "SetAlpha", function(sel, alpha)
+			if not DarkMode:IsForbidden(sel) and not DarkMode:IsSecret(alpha) and alpha and alpha > 0 and not DMTextures["ui"][sel] then
+				DarkMode:UpdateColor(sel, "ui")
+			end
+		end)
+	end
+end
+
+local function ColorDamageMeterMinimizeButton(button)
+	if not button or DarkMode:IsForbidden(button) or not button.GetNormalTexture then return end
+	local normal = button:GetNormalTexture()
+	if not normal or DarkMode:IsForbidden(normal) then return end
+	DarkMode:UpdateColor(normal, "ui")
+	local pushed = button.GetPushedTexture and button:GetPushedTexture()
+	if pushed and not DarkMode:IsForbidden(pushed) then DarkMode:UpdateColor(pushed, "ui") end
+
+	local icon = dmDamageMeter.minimizeButtons[button]
+	if not icon then
+		icon = AddDamageMeterButtonIconOverlay(button, normal, 0.19, 0.19, 0.18, 0.18, false)
+		if icon then dmDamageMeter.minimizeButtons[button] = icon end
+	end
+
+	if icon then
+		local uiR = DarkMode:GetTypeColor("ui")
+		local btnR, btnG, btnB, btnA = DarkMode:GetTypeColor("btns")
+		icon:SetShown(uiR ~= nil or btnR ~= nil)
+		DarkMode:UpdateButtonSurfaceColors({icon}, btnR, btnG, btnB, btnA)
+	end
+end
+
+local function KeepDamageMeterScrollDesaturated(btn, textures)
+	if not btn or DarkMode:IsForbidden(btn) or dmDamageMeter.hooked[btn] or not btn.HookScript then return end
+	dmDamageMeter.hooked[btn] = true
+	btn:HookScript("OnEnable", function()
+		if not DarkMode:IsEnabled("DESATURATE", true) then return end
+		local r = DarkMode:GetTypeColor("ui")
+		if r == nil then return end
+		for i = 1, #textures do
+			local tex = textures[i]
+			if tex and not DarkMode:IsForbidden(tex) then DarkMode:SetTextureDesaturation(tex, "grayscale", true) end
+		end
+	end)
+end
+
+local function ColorDamageMeterScrollBar(scrollBar)
+	if not scrollBar or DarkMode:IsForbidden(scrollBar) then return end
+	local track = scrollBar.Track
+	if track and not DarkMode:IsForbidden(track) then
+		for _, key in ipairs({"Begin", "Middle", "End"}) do
+			if track[key] then DarkMode:UpdateColor(track[key], "ui") end
+		end
+
+		local thumb = track.Thumb
+		if thumb and not DarkMode:IsForbidden(thumb) then
+			local thumbTextures = {}
+			for _, key in ipairs({"Begin", "Middle", "End"}) do
+				local tex = thumb[key]
+				if tex then
+					DarkMode:UpdateColor(tex, "ui")
+					tinsert(thumbTextures, tex)
+				end
+			end
+
+			KeepDamageMeterScrollDesaturated(thumb, thumbTextures)
+		end
+	end
+
+	for _, key in ipairs({"Back", "Forward"}) do
+		local stepper = scrollBar[key]
+		if stepper and not DarkMode:IsForbidden(stepper) and stepper.Texture then
+			DarkMode:UpdateColor(stepper.Texture, "ui")
+			KeepDamageMeterScrollDesaturated(stepper, {stepper.Texture})
+		end
+	end
+end
+
+local function ColorDamageMeterResizeButton(button)
+	if not button or DarkMode:IsForbidden(button) then return end
+	if button.GetNormalTexture then
+		local normal = button:GetNormalTexture()
+		if normal then DarkMode:UpdateColor(normal, "ui") end
+	end
+
+	if button.GetPushedTexture then
+		local pushed = button:GetPushedTexture()
+		if pushed then DarkMode:UpdateColor(pushed, "ui") end
+	end
+end
+
+function DarkMode:ColorDamageMeterEntry(entry)
+	if not entry or DarkMode:IsForbidden(entry) then return end
+	local statusBar = entry.StatusBar
+	if not statusBar or DarkMode:IsForbidden(statusBar) then return end
+	if statusBar.Background then DarkMode:UpdateColor(statusBar.Background, "ui") end
+	if statusBar.BackgroundEdge then DarkMode:UpdateColor(statusBar.BackgroundEdge, "ui") end
+end
+
+local function HookDamageMeterScrollBox(scrollBox)
+	if not scrollBox or DarkMode:IsForbidden(scrollBox) then return end
+	if not dmDamageMeter.scrollBoxes[scrollBox] then
+		dmDamageMeter.scrollBoxes[scrollBox] = true
+		if scrollBox.RegisterCallback and ScrollBoxListMixin and ScrollBoxListMixin.Event and ScrollBoxListMixin.Event.OnAcquiredFrame then
+			scrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnAcquiredFrame, function(_, frame)
+				DarkMode:ColorDamageMeterEntry(frame)
+			end, dmDamageMeter.scrollBoxOwner)
+		elseif ScrollUtil and ScrollUtil.AddAcquiredFrameCallback then
+			ScrollUtil.AddAcquiredFrameCallback(scrollBox, function(_, frame)
+				DarkMode:ColorDamageMeterEntry(frame)
+			end, dmDamageMeter.scrollBoxOwner)
+		end
+	end
+
+	if scrollBox.ForEachFrame then
+		scrollBox:ForEachFrame(function(frame)
+			DarkMode:ColorDamageMeterEntry(frame)
+		end)
+	end
+end
+
+local function IsDamageMeterMenu(menu)
+	if not menu or DarkMode:IsForbidden(menu) then return false end
+	local owner = menu.GetOwnerRegion and menu:GetOwnerRegion()
+	if owner and dmDamageMeter.dropdowns[owner] then return true end
+	if Menu and Menu.GetManager then
+		local manager = Menu.GetManager()
+		local root = manager and manager.GetOpenMenu and manager:GetOpenMenu()
+		if root and root ~= menu and not DarkMode:IsForbidden(root) and root:IsShown() then
+			local rootOwner = root.GetOwnerRegion and root:GetOwnerRegion()
+			if rootOwner and dmDamageMeter.dropdowns[rootOwner] then return true end
+		end
+	end
+
+	return false
+end
+
+function DarkMode:ColorDamageMeterMenu(menu)
+	if not menu or DarkMode:IsForbidden(menu) then return end
+	for _, region in ipairs({menu:GetRegions()}) do
+		if not DarkMode:IsForbidden(region) and region.GetAtlas then
+			local atlas = region:GetAtlas()
+			local atlasLower = type(atlas) == "string" and atlas:lower() or ""
+			if atlasLower == "common-dropdown-bg" or atlasLower == "common-dropdown-c-bg" then
+				local r, g, b = DarkMode:GetTypeColor("ui", region)
+				if r ~= nil and g ~= nil and b ~= nil then DarkMode:SetVertexColor(region, r, g, b) end
+			end
+		end
+	end
+end
+
+local function EnsureDamageMeterMenuHook()
+	if not dmDamageMeter.menuHooked and EventRegistry and EventRegistry.RegisterCallback then
+		dmDamageMeter.menuHooked = true
+		EventRegistry:RegisterCallback("MenuProxy.OnShow", function(_, menu)
+			if IsDamageMeterMenu(menu) then DarkMode:ColorDamageMeterMenu(menu) end
+		end, dmDamageMeter.menuOwner)
+	end
+end
+
+local function ColorThreatMeterMenuFrame(menu)
+	if not menu or DarkMode:IsForbidden(menu) then return end
+	if menu.HookScript and not dmDamageMeter.hooked[menu] then
+		dmDamageMeter.hooked[menu] = true
+		menu:HookScript("OnShow", function(sel) ColorThreatMeterMenuFrame(sel) end)
+	end
+
+	local r, g, b, a = DarkMode:GetTypeColor("ui", menu)
+	if menu.SetBackdropBorderColor then
+		if r ~= nil and g ~= nil and b ~= nil then
+			menu:SetBackdropBorderColor(r, g, b, a or 1)
+		else
+			menu:SetBackdropBorderColor(0.78, 0.55, 0.08, 1)
+		end
+	end
+
+	for _, region in ipairs({menu:GetRegions()}) do
+		if not DarkMode:IsForbidden(region) and not region.SetText and region.GetAtlas and region:GetAtlas() then
+			DarkMode:UpdateColor(region, "ui")
+		end
+	end
+end
+
+local function ColorThreatMeterHeader(header)
+	local hasButtons = false
+	for _, btn in ipairs({header:GetChildren()}) do
+		if not DarkMode:IsForbidden(btn) and btn.IsObjectType and btn:IsObjectType("Button") then
+			hasButtons = true
+			local normal = btn.GetNormalTexture and btn:GetNormalTexture()
+			local pushed = btn.GetPushedTexture and btn:GetPushedTexture()
+			local atlas = normal and normal.GetAtlas and normal:GetAtlas()
+			local atlasLower = type(atlas) == "string" and atlas:lower() or ""
+			local texPath = normal and normal.GetTexture and normal:GetTexture()
+			local texLower = type(texPath) == "string" and texPath:lower() or ""
+			if atlasLower:find("^common%-dropdown%-a%-button%-settings") or texLower:find("ui%-optionsbutton") then
+				dmDamageMeter.dropdowns[btn] = true
+				if normal then
+					DarkMode:UpdateColor(normal, "ui")
+					AddDamageMeterButtonIconOverlay(btn, normal, 0.21, 0.21, 0.13, 0.31, true)
+				end
+
+				if pushed and not DarkMode:IsForbidden(pushed) then DarkMode:UpdateColor(pushed, "ui") end
+			elseif atlasLower:find("^ui%-questtrackerbutton%-") or texLower:find("ui%-minusbutton") or texLower:find("ui%-plusbutton") then
+				ColorDamageMeterMinimizeButton(btn)
+			end
+		end
+	end
+
+	if not hasButtons then return end
+	for _, region in ipairs({header:GetRegions()}) do
+		if not DarkMode:IsForbidden(region) and not region.SetText then
+			DarkMode:UpdateColor(region, "ui")
+		end
+	end
+end
+
+local function ColorThreatMeterRow(row)
+	if not row or DarkMode:IsForbidden(row) then return end
+	for _, child in ipairs({row:GetChildren()}) do
+		if not DarkMode:IsForbidden(child) and child.IsObjectType and child:IsObjectType("StatusBar") then
+			local barTex = child.GetStatusBarTexture and child:GetStatusBarTexture()
+			for _, region in ipairs({child:GetRegions()}) do
+				if not DarkMode:IsForbidden(region) and region ~= barTex and not region.SetText then
+					DarkMode:UpdateColor(region, "ui")
+				end
+			end
+		end
+	end
+end
+
+function DarkMode:ColorThreatMeterRows(tmFrame)
+	if not tmFrame or DarkMode:IsForbidden(tmFrame) then return end
+	local count = tmFrame.GetNumChildren and tmFrame:GetNumChildren() or 0
+	if dmDamageMeter.threatChildCount[tmFrame] == count then return end
+	dmDamageMeter.threatChildCount[tmFrame] = count
+	for _, child in ipairs({tmFrame:GetChildren()}) do
+		if not DarkMode:IsForbidden(child) and child.IsObjectType and child:IsObjectType("Button") then
+			ColorThreatMeterRow(child)
+		end
+	end
+end
+
+function DarkMode:ColorThreatMeterWindow(tmFrame)
+	if not tmFrame or DarkMode:IsForbidden(tmFrame) then return end
+	dmDamageMeter.threatFrames[tmFrame] = true
+	EnsureDamageMeterMenuHook()
+
+	for _, region in ipairs({tmFrame:GetRegions()}) do
+		if not DarkMode:IsForbidden(region) and not region.SetText then
+			ColorDamageMeterBackground(region)
+		end
+	end
+
+	for _, child in ipairs({tmFrame:GetChildren()}) do
+		if not DarkMode:IsForbidden(child) then
+			if child.IsObjectType and child:IsObjectType("Button") then
+				local normal = child.GetNormalTexture and child:GetNormalTexture()
+				local atlas = normal and normal.GetAtlas and normal:GetAtlas()
+				local atlasLower = type(atlas) == "string" and atlas:lower() or ""
+				local texPath = normal and normal.GetTexture and normal:GetTexture()
+				local texLower = type(texPath) == "string" and texPath:lower() or ""
+				if atlasLower:find("^damagemeters%-scalehandle") or texLower:find("sizegrabber") then
+					ColorDamageMeterResizeButton(child)
+				else
+					ColorThreatMeterRow(child)
+				end
+			elseif child.IsObjectType and child:IsObjectType("Frame") then
+				ColorThreatMeterHeader(child)
+			end
+		end
+	end
+
+	dmDamageMeter.threatChildCount[tmFrame] = tmFrame.GetNumChildren and tmFrame:GetNumChildren() or 0
+
+	if not dmDamageMeter.hooked[tmFrame] and tmFrame.HookScript then
+		dmDamageMeter.hooked[tmFrame] = true
+		tmFrame:HookScript("OnShow", function(sel) DarkMode:ColorThreatMeterRows(sel) end)
+	end
+
+	if not dmDamageMeter.threatEventsHooked then
+		dmDamageMeter.threatEventsHooked = true
+		local ef = CreateFrame("Frame")
+		ef:RegisterEvent("PLAYER_TARGET_CHANGED")
+		ef:RegisterEvent("UNIT_THREAT_LIST_UPDATE")
+		ef:RegisterEvent("PLAYER_REGEN_DISABLED")
+		ef:SetScript("OnEvent", function()
+			for frame in pairs(dmDamageMeter.threatFrames) do
+				DarkMode:ColorThreatMeterRows(frame)
+			end
+		end)
+
+		if EventRegistry and EventRegistry.RegisterCallback then
+			EventRegistry:RegisterCallback("EditMode.Enter", function()
+				for frame in pairs(dmDamageMeter.threatFrames) do
+					DarkMode:ColorThreatMeterRows(frame)
+				end
+
+				local editOptions = getglobal("ThreatMeterEditModeOptions")
+				if editOptions and editOptions.Border then DarkMode:FindTextures(editOptions.Border, "frames") end
+			end, dmDamageMeter.editModeOwner)
+		end
+	end
+
+	local menu = getglobal("ThreatMeterDamageMeterMenu")
+	if menu then ColorThreatMeterMenuFrame(menu) end
+end
+
+function DarkMode:SetupThreatMeter()
+	local tmFrame = getglobal("TMFrame")
+	if tmFrame and not DarkMode:IsForbidden(tmFrame) then DarkMode:ColorThreatMeterWindow(tmFrame) end
+end
+
+function DarkMode:SetupImproveAnySkillBars()
+	local iaSkills = getglobal("IASkills")
+	if not iaSkills or DarkMode:IsForbidden(iaSkills) or type(iaSkills.bars) ~= "table" then return end
+	for _, bar in pairs(iaSkills.bars) do
+		if bar and not DarkMode:IsForbidden(bar) and bar.GetRegions then
+			for _, region in ipairs({bar:GetRegions()}) do
+				local atlas = not DarkMode:IsForbidden(region) and region.GetAtlas and region:GetAtlas()
+				if not DarkMode:IsForbidden(region) and region ~= bar.Fill and region ~= bar.Mask and not region.SetText and type(atlas) == "string" and atlas:lower() == "common-stat-bar-bg" then
+					DarkMode:UpdateColor(region, "ui")
+				end
+			end
+		end
+	end
+end
+
+function DarkMode:ColorDamageMeterWindow(window)
+	if not window or DarkMode:IsForbidden(window) then return end
+	dmDamageMeter.windows[window] = true
+	if window.Header then DarkMode:UpdateColor(window.Header, "ui") end
+
+	local typeDropdown = window.DamageMeterTypeDropdown
+	if typeDropdown and not DarkMode:IsForbidden(typeDropdown) then
+		dmDamageMeter.dropdowns[typeDropdown] = true
+		if typeDropdown.Arrow then
+			DarkMode:UpdateColor(typeDropdown.Arrow, "ui")
+			AddDamageMeterButtonIconOverlay(typeDropdown, typeDropdown.Arrow, 0.27, 0.27, 0.31, 0.39, false)
+		end
+	end
+
+	local sessionDropdown = window.SessionDropdown
+	if sessionDropdown and not DarkMode:IsForbidden(sessionDropdown) then
+		dmDamageMeter.dropdowns[sessionDropdown] = true
+		if sessionDropdown.Background then DarkMode:UpdateColor(sessionDropdown.Background, "ui") end
+	end
+
+	local settingsDropdown = window.SettingsDropdown
+	if settingsDropdown and not DarkMode:IsForbidden(settingsDropdown) then
+		dmDamageMeter.dropdowns[settingsDropdown] = true
+		if settingsDropdown.Icon then
+			DarkMode:UpdateColor(settingsDropdown.Icon, "ui")
+			AddDamageMeterButtonIconOverlay(settingsDropdown, settingsDropdown.Icon, 0.21, 0.21, 0.13, 0.31, true)
+		end
+	end
+
+	if window.MinimizeButton then ColorDamageMeterMinimizeButton(window.MinimizeButton) end
+
+	local container = window.MinimizeContainer
+	if container and not DarkMode:IsForbidden(container) then
+		if container.Background then ColorDamageMeterBackground(container.Background) end
+		if container.LocalPlayerEntry then DarkMode:ColorDamageMeterEntry(container.LocalPlayerEntry) end
+		if container.ScrollBox then HookDamageMeterScrollBox(container.ScrollBox) end
+		if container.ScrollBar then ColorDamageMeterScrollBar(container.ScrollBar) end
+		if container.ResizeButton then ColorDamageMeterResizeButton(container.ResizeButton) end
+
+		local sourceWindow = container.SourceWindow
+		if sourceWindow and not DarkMode:IsForbidden(sourceWindow) then
+			if sourceWindow.Background then ColorDamageMeterBackground(sourceWindow.Background) end
+			if sourceWindow.ScrollBox then HookDamageMeterScrollBox(sourceWindow.ScrollBox) end
+			if sourceWindow.ScrollBar then ColorDamageMeterScrollBar(sourceWindow.ScrollBar) end
+			if sourceWindow.ResizeButton then ColorDamageMeterResizeButton(sourceWindow.ResizeButton) end
+			if sourceWindow.CloseButton and sourceWindow.CloseButton.Border then DarkMode:UpdateColor(sourceWindow.CloseButton.Border, "ui") end
+		end
+	end
+end
+
+function DarkMode:UpdateDamageMeter()
+	local uiEnabled = DarkMode:GetTypeColor("ui") ~= nil
+	for _, icon in pairs(dmDamageMeter.overlays) do
+		if not DarkMode:IsForbidden(icon) and icon.SetShown then icon:SetShown(uiEnabled) end
+	end
+
+	for button in pairs(dmDamageMeter.minimizeButtons) do
+		ColorDamageMeterMinimizeButton(button)
+	end
+
+	for window in pairs(dmDamageMeter.windows) do
+		if not DarkMode:IsForbidden(window) then
+			if window.MinimizeButton then ColorDamageMeterMinimizeButton(window.MinimizeButton) end
+			local container = window.MinimizeContainer
+			if container and not DarkMode:IsForbidden(container) then
+				if container.Background then ColorDamageMeterBackground(container.Background) end
+				if container.LocalPlayerEntry then DarkMode:ColorDamageMeterEntry(container.LocalPlayerEntry) end
+				if container.ScrollBox and container.ScrollBox.ForEachFrame then
+					container.ScrollBox:ForEachFrame(function(frame) DarkMode:ColorDamageMeterEntry(frame) end)
+				end
+
+				local sourceWindow = container.SourceWindow
+				if sourceWindow and not DarkMode:IsForbidden(sourceWindow) and sourceWindow.ScrollBox and sourceWindow.ScrollBox.ForEachFrame then
+					sourceWindow.ScrollBox:ForEachFrame(function(frame) DarkMode:ColorDamageMeterEntry(frame) end)
+				end
+			end
+		end
+	end
+
+	local tmFrame = getglobal("TMFrame")
+	if tmFrame and not DarkMode:IsForbidden(tmFrame) then
+		if not dmDamageMeter.threatFrames[tmFrame] then
+			DarkMode:ColorThreatMeterWindow(tmFrame)
+		else
+			DarkMode:ColorThreatMeterRows(tmFrame)
+			local menu = getglobal("ThreatMeterDamageMeterMenu")
+			if menu then ColorThreatMeterMenuFrame(menu) end
+		end
+	end
+
+	if Menu and Menu.GetManager then
+		local manager = Menu.GetManager()
+		local openMenu = manager and manager.GetOpenMenu and manager:GetOpenMenu()
+		if openMenu and IsDamageMeterMenu(openMenu) then DarkMode:ColorDamageMeterMenu(openMenu) end
+	end
+end
+
+function DarkMode:SetupDamageMeter()
+	local dm = getglobal("DamageMeter")
+	local found = dm ~= nil and not DarkMode:IsForbidden(dm)
+	if found then
+		if not dmDamageMeter.hooked[dm] and type(dm.SetupSessionWindow) == "function" then
+			dmDamageMeter.hooked[dm] = true
+			hooksecurefunc(dm, "SetupSessionWindow", function(owner, windowDataIndex)
+				local window = (owner.GetSessionWindow and owner:GetSessionWindow(windowDataIndex)) or getglobal("DamageMeterSessionWindow" .. tostring(windowDataIndex))
+				if window then DarkMode:ColorDamageMeterWindow(window) end
+			end)
+		end
+
+		if type(dm.ForEachSessionWindow) == "function" then
+			dm:ForEachSessionWindow(function(window)
+				DarkMode:ColorDamageMeterWindow(window)
+			end)
+		end
+	end
+
+	for i = 1, 10 do
+		local window = getglobal("DamageMeterSessionWindow" .. i)
+		if window then
+			found = true
+			DarkMode:ColorDamageMeterWindow(window)
+		end
+	end
+
+	if found then EnsureDamageMeterMenuHook() end
+	DarkMode:SetupThreatMeter()
+end
+
+local function ColorBagThreeSliceBorder(border)
+	if not border or DarkMode:IsForbidden(border) then return end
+	for _, key in ipairs({"Left", "Middle", "Right"}) do
+		local tex = border[key]
+		if tex and not DarkMode:IsForbidden(tex) and not DMTextures["frames"][tex] then DarkMode:UpdateColor(tex, "frames") end
+	end
+end
+
+function DarkMode:ColorBagItemButton(itemButton)
+	if not itemButton or DarkMode:IsForbidden(itemButton) then return end
+	if not dmBagContainers.hookedButtons[itemButton] then
+		dmBagContainers.hookedButtons[itemButton] = true
+		if type(itemButton.SyncAppearanceWithHasItem) == "function" then
+			hooksecurefunc(itemButton, "SyncAppearanceWithHasItem", function(sel)
+				DarkMode:ColorBagItemButton(sel)
+			end)
+		end
+	end
+
+	local normal = itemButton.NormalTexture or (itemButton.GetNormalTexture and itemButton:GetNormalTexture())
+	if normal and not DarkMode:IsForbidden(normal) and not DMTextures["frames"][normal] then DarkMode:UpdateColor(normal, "frames") end
+
+	if type(itemButton.HasItem) ~= "function" then return end
+	local icon = itemButton.icon or itemButton.Icon
+	local emptyIcon = itemButton.EmptyBagIcon
+	if not itemButton:HasItem() then
+		local r, g, b = DarkMode:GetTypeColor("frames")
+		if r ~= nil and g ~= nil and b ~= nil then
+			if icon and not DarkMode:IsForbidden(icon) then
+				dmBagContainers.emptySlotIcons[icon] = true
+				DarkMode:SetTextureDesaturation(icon, "grayscale", DarkMode:IsEnabled("DESATURATE", true))
+				DarkMode:SetVertexColor(icon, r, g, b)
+			end
+
+			if emptyIcon and not DarkMode:IsForbidden(emptyIcon) then
+				local _, _, _, ea = emptyIcon:GetVertexColor()
+				dmBagContainers.emptyBagIcons[emptyIcon] = true
+				DarkMode:SetVertexColor(emptyIcon, r, g, b, ea)
+			end
+		else
+			if icon and dmBagContainers.emptySlotIcons[icon] and not DarkMode:IsForbidden(icon) then
+				dmBagContainers.emptySlotIcons[icon] = nil
+				DarkMode:SetTextureDesaturation(icon, "grayscale", false)
+				DarkMode:SetVertexColor(icon, 1, 1, 1)
+			end
+
+			if emptyIcon and dmBagContainers.emptyBagIcons[emptyIcon] and not DarkMode:IsForbidden(emptyIcon) then
+				dmBagContainers.emptyBagIcons[emptyIcon] = nil
+				local _, _, _, ea = emptyIcon:GetVertexColor()
+				DarkMode:SetVertexColor(emptyIcon, 1, 1, 1, ea)
+			end
+		end
+	else
+		if icon and dmBagContainers.emptySlotIcons[icon] and not DarkMode:IsForbidden(icon) then
+			dmBagContainers.emptySlotIcons[icon] = nil
+			DarkMode:SetTextureDesaturation(icon, "grayscale", false)
+			DarkMode:SetVertexColor(icon, 1, 1, 1)
+		end
+
+		if emptyIcon and dmBagContainers.emptyBagIcons[emptyIcon] and not DarkMode:IsForbidden(emptyIcon) then
+			dmBagContainers.emptyBagIcons[emptyIcon] = nil
+			local _, _, _, ea = emptyIcon:GetVertexColor()
+			DarkMode:SetVertexColor(emptyIcon, 1, 1, 1, ea)
+		end
+	end
+end
+
+function DarkMode:ColorBagContainerItems(container)
+	if not container or DarkMode:IsForbidden(container) then return end
+	if type(container.EnumerateValidItems) == "function" then
+		for _, itemButton in container:EnumerateValidItems() do
+			DarkMode:ColorBagItemButton(itemButton)
+		end
+	elseif type(container.Items) == "table" then
+		for i = 1, #container.Items do
+			DarkMode:ColorBagItemButton(container.Items[i])
+		end
+	end
+end
+
+function DarkMode:ColorBagContainer(container)
+	if not container or DarkMode:IsForbidden(container) then return end
+	if not dmBagContainers.containers[container] then
+		dmBagContainers.containers[container] = true
+		for _, fnName in ipairs({"UpdateItemSlots", "UpdateItems", "UpdateCooldowns"}) do
+			if type(container[fnName]) == "function" then
+				hooksecurefunc(container, fnName, function(sel)
+					DarkMode:ColorBagContainerItems(sel)
+				end)
+			end
+		end
+	end
+
+	local bg = container.Bg
+	if bg and not DarkMode:IsForbidden(bg) then
+		for _, key in ipairs({"TopSection", "BottomEdge", "BottomLeft", "BottomRight"}) do
+			local tex = bg[key]
+			if tex and not DarkMode:IsForbidden(tex) and not DMTextures["frames"][tex] then DarkMode:UpdateColor(tex, "frames") end
+		end
+	end
+
+	if container.MoneyFrame and container.MoneyFrame.Border then ColorBagThreeSliceBorder(container.MoneyFrame.Border) end
+	DarkMode:ColorBagContainerItems(container)
+end
+
+function DarkMode:UpdateBagContainers()
+	for container in pairs(dmBagContainers.containers) do
+		if not DarkMode:IsForbidden(container) then DarkMode:ColorBagContainerItems(container) end
+	end
+
+	local tokenFrame = getglobal("BackpackTokenFrame")
+	if tokenFrame and tokenFrame.Border then ColorBagThreeSliceBorder(tokenFrame.Border) end
+	local searchBox = getglobal("BagItemSearchBox")
+	if searchBox then ColorBagThreeSliceBorder(searchBox) end
+end
+
+function DarkMode:SetupBagContainers()
+	local combined = getglobal("ContainerFrameCombinedBags")
+	if combined then DarkMode:ColorBagContainer(combined) end
+	for i = 1, 13 do
+		local container = getglobal("ContainerFrame" .. i)
+		if container then DarkMode:ColorBagContainer(container) end
+	end
+
+	local tokenFrame = getglobal("BackpackTokenFrame")
+	if tokenFrame and tokenFrame.Border then ColorBagThreeSliceBorder(tokenFrame.Border) end
+	local searchBox = getglobal("BagItemSearchBox")
+	if searchBox then ColorBagThreeSliceBorder(searchBox) end
+end
+
 function DarkMode:SetupLossOfControlBorder()
 	local frame = getglobal("LossOfControlFrame")
 	if not frame or not frame.Icon then return end
@@ -1936,6 +2730,62 @@ if TargetFrame_UpdateBuffAnchor then
 end
 
 local coloredNameplates = setmetatable({}, {__mode = "k"})
+local dmBBPHooked = setmetatable({}, {__mode = "k"})
+
+local function ColorBBPTriBorder(border)
+	if not border or DarkMode:IsForbidden(border) then return end
+	for _, key in ipairs({"left", "center", "right"}) do
+		local tex = border[key]
+		if tex and not DarkMode:IsForbidden(tex) and not DMTextures["np"][tex] then DarkMode:UpdateColor(tex, "np") end
+	end
+end
+
+local function ColorBBPBorderParts(parts)
+	if type(parts) ~= "table" then return end
+	for i = 1, #parts do
+		local tex = parts[i]
+		if tex and not DarkMode:IsForbidden(tex) and not DMTextures["np"][tex] then DarkMode:UpdateColor(tex, "np") end
+	end
+end
+
+function DarkMode:ColorBBPNameplateBorders(unitFrame)
+	if not unitFrame or DarkMode:IsForbidden(unitFrame) then return end
+	local bbpData = unitFrame.BetterBlizzPlates
+	if bbpData and bbpData.bbpBorder then ColorBBPTriBorder(bbpData.bbpBorder) end
+
+	local hbc = unitFrame.HealthBarsContainer
+	local healthBar = (hbc and hbc.healthBar) or unitFrame.healthBar
+	if healthBar and not DarkMode:IsForbidden(healthBar) and type(healthBar.bbpBorderSlices) == "table" then
+		for i = 1, #healthBar.bbpBorderSlices do
+			local slice = healthBar.bbpBorderSlices[i]
+			if slice and slice.key == "bgTexture" then ColorBBPBorderParts(slice.parts) end
+		end
+	end
+
+	local castBar = unitFrame.castBar or (unitFrame.CastBarsContainer and unitFrame.CastBarsContainer.castBar)
+	if castBar and not DarkMode:IsForbidden(castBar) then
+		if castBar.bbpBorderSlice then ColorBBPBorderParts(castBar.bbpBorderSlice.parts) end
+		if castBar.bbpCastBorder then ColorBBPTriBorder(castBar.bbpCastBorder) end
+		if castBar.bbpCastUninterruptibleBorder then ColorBBPTriBorder(castBar.bbpCastUninterruptibleBorder) end
+	end
+end
+
+function DarkMode:SetupBBPNameplateHooks()
+	local bbp = getglobal("BBP")
+	if not bbp or type(bbp) ~= "table" or dmBBPHooked[bbp] then return end
+	dmBBPHooked[bbp] = true
+	local function onBBPFrame(frame)
+		if DarkMode:DMGV("COLORMODENP", 1) == DarkMode:GetColorModeID("Off") then return end
+		DarkMode:ColorBBPNameplateBorders(frame)
+	end
+
+	for _, fnName in ipairs({"UpdateBlizzardLevelFrame", "FitMidnightBorder", "UpdateCastbarBorder", "CreateBetterClassicCastbarBorders", "ColorNameplateBorder"}) do
+		if type(bbp[fnName]) == "function" then hooksecurefunc(bbp, fnName, onBBPFrame) end
+	end
+
+	DarkMode:ColorNameplates()
+end
+
 local npf = CreateFrame("FRAME")
 npf:RegisterEvent("NAME_PLATE_UNIT_ADDED")
 function DarkMode:ColorNameplate(plateOrUnit)
@@ -1960,6 +2810,7 @@ function DarkMode:ColorNameplate(plateOrUnit)
 	local levelDiff = unitFrame.PlayerLevelDiffFrame and unitFrame.PlayerLevelDiffFrame.playerLevelDiffIcon
 	if coloredNameplates[unitFrame] then
 		if levelDiff and levelDiff.SetVertexColor and not DMTextures["np"][levelDiff] then DarkMode:UpdateColor(levelDiff, "np") end
+		DarkMode:ColorBBPNameplateBorders(unitFrame)
 		return true
 	end
 
@@ -1985,6 +2836,7 @@ function DarkMode:ColorNameplate(plateOrUnit)
 	end
 
 	if coloredNameplates[unitFrame] and unitFrame.castBar and unitFrame.castBar.border then DarkMode:FindTextures(unitFrame.castBar.border, "np") end
+	DarkMode:ColorBBPNameplateBorders(unitFrame)
 	return coloredNameplates[unitFrame] == true
 end
 
@@ -3072,6 +3924,11 @@ function DarkMode:Event(event, ...)
 			DarkMode:SetupUnitMenuBorder()
 			DarkMode:SetupLossOfControlBorder()
 			DarkMode:SetupCooldownViewerBars()
+			DarkMode:SetupDamageMeter()
+			DarkMode:SetupImproveAnySkillBars()
+			DarkMode:SetupBBPNameplateHooks()
+			DarkMode:UpdateQueueStatusButton()
+			DarkMode:SetupBagContainers()
 			DarkMode:SetupUnitFrameBuffBorders()
 			DarkMode:UpdateAuraButtonTooltip()
 
@@ -3086,37 +3943,44 @@ function DarkMode:Event(event, ...)
 				if BuffFrame and BuffFrame.UpdateAuras then
 					hooksecurefunc(BuffFrame, "UpdateAuras", function(sel)
 						DarkMode:Debug(3, "BuffFrame Update")
+						if LibStub and MSQ == nil then MSQ = LibStub("Masque", true) end
 						for index, btn in pairs(sel.auraFrames) do
-							if btn and AuraFrames[btn] == nil then
-								AuraFrames[btn] = true
-								DarkMode:Debug(3, "BuffFrame Added btn", btn)
-								if LibStub and MSQ == nil then MSQ = LibStub("Masque", true) end
-								if MSQ and btn then
-									if btn.__MSQ_Mask then DarkMode:UpdateColor(btn.__MSQ_Mask, "actionbuttons") end
-									if btn.__MSQ_Normal then DarkMode:UpdateColor(btn.__MSQ_Normal, "actionbuttons") end
-									if btn.__MSQ_NewNormal then DarkMode:UpdateColor(btn.__MSQ_NewNormal, "actionbuttons") end
+							if btn then
+								if MSQ then
+									if AuraFrames[btn] == nil then
+										AuraFrames[btn] = true
+										DarkMode:Debug(3, "BuffFrame Added btn", btn)
+										if btn.__MSQ_Mask then DarkMode:UpdateColor(btn.__MSQ_Mask, "actionbuttons") end
+										if btn.__MSQ_Normal then DarkMode:UpdateColor(btn.__MSQ_Normal, "actionbuttons") end
+										if btn.__MSQ_NewNormal then DarkMode:UpdateColor(btn.__MSQ_NewNormal, "actionbuttons") end
+									end
 								else
-									DarkMode:ColorAuraButton(btn)
+									AuraFrames[btn] = true
+									DarkMode:SyncAuraButtonBorder(btn)
 								end
 							end
 						end
 					end)
+					DarkMode:UpdateBuffFrameBorders()
 				end
 
 				if AuraFrameMixin and AuraFrameMixin.Update then
 					hooksecurefunc(AuraFrameMixin, "Update", function(sel)
 						DarkMode:Debug(3, "AuraFrameMixin Update")
+						if LibStub and MSQ == nil then MSQ = LibStub("Masque", true) end
 						for index, btn in pairs(sel.auraFrames) do
-							if btn and AuraFrames[btn] == nil then
-								AuraFrames[btn] = true
-								DarkMode:Debug(3, "AuraFrameMixin Added btn", btn)
-								if LibStub and MSQ == nil then MSQ = LibStub("Masque", true) end
-								if MSQ and btn then
-									if btn.__MSQ_Mask then DarkMode:UpdateColor(btn.__MSQ_Mask, "actionbuttons") end
-									if btn.__MSQ_Normal then DarkMode:UpdateColor(btn.__MSQ_Normal, "actionbuttons") end
-									if btn.__MSQ_NewNormal then DarkMode:UpdateColor(btn.__MSQ_NewNormal, "actionbuttons") end
+							if btn then
+								if MSQ then
+									if AuraFrames[btn] == nil then
+										AuraFrames[btn] = true
+										DarkMode:Debug(3, "AuraFrameMixin Added btn", btn)
+										if btn.__MSQ_Mask then DarkMode:UpdateColor(btn.__MSQ_Mask, "actionbuttons") end
+										if btn.__MSQ_Normal then DarkMode:UpdateColor(btn.__MSQ_Normal, "actionbuttons") end
+										if btn.__MSQ_NewNormal then DarkMode:UpdateColor(btn.__MSQ_NewNormal, "actionbuttons") end
+									end
 								else
-									DarkMode:ColorAuraButton(btn)
+									AuraFrames[btn] = true
+									DarkMode:SyncAuraButtonBorder(btn)
 								end
 							end
 						end
@@ -3228,7 +4092,7 @@ function DarkMode:Event(event, ...)
 				end
 			end
 
-			local castbars = {"TargetFrameSpellBar", "FocusFrameSpellBar"}
+			local castbars = {"TargetFrameSpellBar", "FocusFrameSpellBar", "Boss1TargetFrameSpellBar", "Boss2TargetFrameSpellBar", "Boss3TargetFrameSpellBar", "Boss4TargetFrameSpellBar", "Boss5TargetFrameSpellBar"}
 			for index, name in pairs(castbars) do
 				local spellbar = _G[name]
 				if spellbar then
@@ -3251,6 +4115,8 @@ function DarkMode:Event(event, ...)
 				DarkMode:ColorNameplates()
 				DarkMode:UpdateBBFCastbarBorders()
 				DarkMode:UpdateObjectiveTrackerButton()
+				DarkMode:SetupThreatMeter()
+				DarkMode:SetupImproveAnySkillBars()
 				DarkMode:After(0.05, function()
 					DarkMode:SearchFrames()
 					DarkMode:SearchForTexts("INIT")
@@ -3320,6 +4186,12 @@ function DarkMode:Event(event, ...)
 		local from = ...
 		if from == "Blizzard_CompactRaidFrames" then DarkMode:SetupUnitFrameBuffBorders() end
 		if from == "Blizzard_CooldownViewer" then DarkMode:SetupCooldownViewerBars() end
+		if from == "Blizzard_DamageMeter" then DarkMode:SetupDamageMeter() end
+		if from == "ThreatMeter" then DarkMode:SetupThreatMeter() end
+		if from == "ImproveAny" then DarkMode:SetupImproveAnySkillBars() end
+		if from == "Blizzard_QueueStatusFrame" then DarkMode:UpdateQueueStatusButton() end
+		if from == "Blizzard_TokenUI" then DarkMode:SetupBagContainers() end
+		if from == "BetterBlizzPlates" then DarkMode:SetupBBPNameplateHooks() end
 		if from == "Blizzard_GamepadActionBars" then DarkMode:After(0.1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars") end
 		if from == "Leatrix_Plus" then DarkMode:SetupLeatrixDestroyFrame() end
 		if InspectFrame and not inspectFound then

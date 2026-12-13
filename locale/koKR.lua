@@ -58,6 +58,8 @@ DarkMode:AddTrans("koKR", "LID_MASKBUFFSANDDEBUFFS", "유익한 효과 및 상�
 DarkMode:AddTrans("koKR", "LID_MASKBUFFSANDDEBUFFS_TOOLTIP", "블리자드 강화 및 약화 효과에는 별도의 테두리 요소가 없고 테두리가 아이콘에 포함되어 있습니다. DarkMode는 색을 입힐 수 있도록 그 위에 추가(가짜) 테두리를 그립니다.")
 DarkMode:AddTrans("koKR", "LID_MASKMINIMAPBUTTONS", "미니맵 단추에 추가 테두리 넣기")
 DarkMode:AddTrans("koKR", "LID_MASKMINIMAPBUTTONS_TOOLTIP", "블리자드 미니맵 버튼에는 별도의 테두리 요소가 없고 테두리가 아이콘에 포함되어 있습니다. DarkMode는 색을 입힐 수 있도록 그 위에 추가(가짜) 테두리를 그립니다.")
+DarkMode:AddTrans("koKR", "LID_MASKTEMPENCHANTS", "임시 마법부여 테두리")
+DarkMode:AddTrans("koKR", "LID_MASKTEMPENCHANTS_TOOLTIP", "임시 무기 마법부여(도적 독, 무기 오일, 숫돌 등)에 DarkMode 테두리를 표시합니다. 끄면 블리자드 기본 보라색 테두리가 유지됩니다.")
 DarkMode:AddTrans("koKR", "LID_MMBTN", "미니맵 단추 표시")
 DarkMode:AddTrans("koKR", "LID_More Dark", "더 어둡게")
 DarkMode:AddTrans("koKR", "LID_More Darker", "훨씬 더 어둡게")

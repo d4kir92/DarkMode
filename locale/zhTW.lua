@@ -58,6 +58,8 @@ DarkMode:AddTrans("zhTW", "LID_MASKBUFFSANDDEBUFFS", "為增益和減益效果�
 DarkMode:AddTrans("zhTW", "LID_MASKBUFFSANDDEBUFFS_TOOLTIP", "暴雪的增益和減益效果沒有獨立的邊框元素，邊框是圖示的一部分。DarkMode 會在上面額外繪製一個（假的）邊框，以便為其著色。")
 DarkMode:AddTrans("zhTW", "LID_MASKMINIMAPBUTTONS", "為小地圖按鈕新增額外邊框")
 DarkMode:AddTrans("zhTW", "LID_MASKMINIMAPBUTTONS_TOOLTIP", "暴雪的小地圖按鈕沒有獨立的邊框元素，邊框是圖示的一部分。DarkMode 會在上面額外繪製一個（假的）邊框，以便為其著色。")
+DarkMode:AddTrans("zhTW", "LID_MASKTEMPENCHANTS", "臨時附魔邊框")
+DarkMode:AddTrans("zhTW", "LID_MASKTEMPENCHANTS_TOOLTIP", "在臨時武器附魔（如盜賊毒藥、武器油和磨刀石）上顯示 DarkMode 邊框。關閉以保留暴雪預設的紫色邊框。")
 DarkMode:AddTrans("zhTW", "LID_MMBTN", "顯示小地圖按鈕")
 DarkMode:AddTrans("zhTW", "LID_More Dark", "較暗")
 DarkMode:AddTrans("zhTW", "LID_More Darker", "極暗")

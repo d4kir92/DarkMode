@@ -58,6 +58,8 @@ DarkMode:AddTrans("itIT", "LID_MASKBUFFSANDDEBUFFS", "Aggiungi bordo aggiuntivo 
 DarkMode:AddTrans("itIT", "LID_MASKBUFFSANDDEBUFFS_TOOLTIP", "I benefici e malefici di Blizzard non hanno un bordo proprio, il bordo fa parte dell'icona. DarkMode disegna sopra un bordo aggiuntivo (finto) per poterlo colorare.")
 DarkMode:AddTrans("itIT", "LID_MASKMINIMAPBUTTONS", "Aggiungi bordo aggiuntivo ai pulsanti della minimappa")
 DarkMode:AddTrans("itIT", "LID_MASKMINIMAPBUTTONS_TOOLTIP", "I pulsanti della minimappa di Blizzard non hanno un bordo proprio, il bordo fa parte dell'icona. DarkMode disegna sopra un bordo aggiuntivo (finto) per poterlo colorare.")
+DarkMode:AddTrans("itIT", "LID_MASKTEMPENCHANTS", "Bordo sugli incantamenti temporanei")
+DarkMode:AddTrans("itIT", "LID_MASKTEMPENCHANTS_TOOLTIP", "Disegna il bordo di DarkMode sugli incantamenti temporanei per armi (come veleni da ladro, oli per armi e pietre per affilare). Disattiva per mantenere il bordo viola predefinito di Blizzard.")
 DarkMode:AddTrans("itIT", "LID_MMBTN", "Mostra pulsante minimappa")
 DarkMode:AddTrans("itIT", "LID_More Dark", "Più scuro")
 DarkMode:AddTrans("itIT", "LID_More Darker", "Ancora più scuro")

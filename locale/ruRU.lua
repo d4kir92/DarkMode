@@ -58,6 +58,8 @@ DarkMode:AddTrans("ruRU", "LID_MASKBUFFSANDDEBUFFS", "Добавить допо�
 DarkMode:AddTrans("ruRU", "LID_MASKBUFFSANDDEBUFFS_TOOLTIP", "У положительных и отрицательных эффектов Blizzard нет отдельной рамки, рамка является частью значка. DarkMode рисует поверх дополнительную (ненастоящую) рамку, чтобы её можно было окрасить.")
 DarkMode:AddTrans("ruRU", "LID_MASKMINIMAPBUTTONS", "Добавить дополнительную границу к кнопке на миникарте")
 DarkMode:AddTrans("ruRU", "LID_MASKMINIMAPBUTTONS_TOOLTIP", "У кнопок миникарты Blizzard нет отдельной рамки, рамка является частью значка. DarkMode рисует поверх дополнительную (ненастоящую) рамку, чтобы её можно было окрасить.")
+DarkMode:AddTrans("ruRU", "LID_MASKTEMPENCHANTS", "Рамка на временных чарах")
+DarkMode:AddTrans("ruRU", "LID_MASKTEMPENCHANTS_TOOLTIP", "Отображает рамку DarkMode на временных чарах оружия (например, ядах разбойника, маслах для оружия и точильных камнях). Отключите, чтобы сохранить стандартную фиолетовую рамку Blizzard.")
 DarkMode:AddTrans("ruRU", "LID_MMBTN", "Показать кнопку на миникарту")
 DarkMode:AddTrans("ruRU", "LID_More Dark", "Более тёмный")
 DarkMode:AddTrans("ruRU", "LID_More Darker", "Ещё темнее")

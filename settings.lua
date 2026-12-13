@@ -505,11 +505,22 @@ local function DMBuildElementList()
 	DMAddCategory("BUFFSANDDEBUFFS", "LID_BUFFSANDDEBUFFS")
 	DMAddColorMode("COLORMODEBAD", 1, "CUSTOMBADC", true)
 	if not masque then
-		DMAddCheckbox("MASKBUFFSANDDEBUFFS", true, function()
+		local maskBuffs = DMAddCheckbox("MASKBUFFSANDDEBUFFS", true, function()
+			dmSettings:UpdateDependencies()
+			if DarkMode.UpdateBuffFrameBorders then DarkMode:UpdateBuffFrameBorders() end
 			if DarkMode.UpdateTargetAuraBorders then DarkMode:UpdateTargetAuraBorders() end
 			if DarkMode.UpdateTargetAuraPreview then DarkMode:UpdateTargetAuraPreview() end
 			DMEnableSave()
 		end, nil, "LID_MASKBUFFSANDDEBUFFS_TOOLTIP")
+		local function IsMaskBuffsEnabled()
+			return DarkMode:IsEnabled("MASKBUFFSANDDEBUFFS", true)
+		end
+
+		local maskTempEnchants = dmSettings:AddDependency(DMAddCheckbox("MASKTEMPENCHANTS", true, function()
+			if DarkMode.UpdateBuffFrameBorders then DarkMode:UpdateBuffFrameBorders() end
+		end, "2026-12-13", "LID_MASKTEMPENCHANTS_TOOLTIP"), IsMaskBuffsEnabled)
+		dmSettings:AddRequirement(maskTempEnchants, maskBuffs)
+		dmSettings:UpdateDependencies()
 		if DarkMode.CanReplaceTargetAuras and DarkMode:CanReplaceTargetAuras() then
 			if DarkMode:IsBBFHandlingTargetAuras() then
 				local cb = dmSettings:AddCheckbox({

@@ -58,6 +58,8 @@ DarkMode:AddTrans("enUS", "LID_MASKBUFFSANDDEBUFFS", "Add additional Border to B
 DarkMode:AddTrans("enUS", "LID_MASKBUFFSANDDEBUFFS_TOOLTIP", "Blizzard's buffs and debuffs have no separate border element, the border is part of the icon. DarkMode draws an extra (fake) border on top so it can be colored.")
 DarkMode:AddTrans("enUS", "LID_MASKMINIMAPBUTTONS", "Add additional Border to Minimapbuttons")
 DarkMode:AddTrans("enUS", "LID_MASKMINIMAPBUTTONS_TOOLTIP", "Blizzard's minimap buttons have no separate border element, the border is part of the icon. DarkMode draws an extra (fake) border on top so it can be colored.")
+DarkMode:AddTrans("enUS", "LID_MASKTEMPENCHANTS", "Border on Temporary Enchants")
+DarkMode:AddTrans("enUS", "LID_MASKTEMPENCHANTS_TOOLTIP", "Draw DarkMode's border on temporary weapon enchants (such as rogue poisons, weapon oils, and sharpening stones). Turn off to keep Blizzard's default purple border.")
 DarkMode:AddTrans("enUS", "LID_MMBTN", "Show Minimap Button")
 DarkMode:AddTrans("enUS", "LID_More Dark", "More Dark")
 DarkMode:AddTrans("enUS", "LID_More Darker", "More Darker")
