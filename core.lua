@@ -555,8 +555,8 @@ function DarkMode:UpdateQueueStatusButton(btn)
 
 	if entry then
 		local w, h = btn:GetSize()
-		if not w or w <= 0 or DarkMode:IsSecret(w) then w = 45 end
-		if not h or h <= 0 or DarkMode:IsSecret(h) then h = 45 end
+		if DarkMode:IsSecret(w) or type(w) ~= "number" or w <= 0 then w = 45 end
+		if DarkMode:IsSecret(h) or type(h) ~= "number" or h <= 0 then h = 45 end
 		local yOff = h * 0.01
 		entry.borderOuter:ClearAllPoints()
 		entry.borderOuter:SetPoint("CENTER", entry.holder, "CENTER", 0, yOff)
@@ -566,7 +566,7 @@ function DarkMode:UpdateQueueStatusButton(btn)
 		entry.border:SetSize(w * 0.89, h * 0.89)
 		if btn.GetFrameLevel and entry.holder.SetFrameLevel then
 			local level = btn:GetFrameLevel()
-			if level and not DarkMode:IsSecret(level) then entry.holder:SetFrameLevel(level + 2) end
+			if not DarkMode:IsSecret(level) and level then entry.holder:SetFrameLevel(level + 2) end
 		end
 
 		entry.holder:SetShown(enabled)
@@ -2072,7 +2072,7 @@ local function AddDamageMeterButtonIconOverlay(btn, tex, leftInset, rightInset, 
 	if existing then return existing end
 	if not btn.CreateTexture or not btn.CreateMaskTexture or not tex.GetAtlas then return nil end
 	local atlas = tex:GetAtlas()
-	if not atlas then return nil end
+	if DarkMode:IsSecret(atlas) or not atlas then return nil end
 
 	local layer, subLevel = tex:GetDrawLayer()
 	local icon = btn:CreateTexture(nil, layer or "ARTWORK", nil, (subLevel or 0) + 1)
@@ -2090,13 +2090,15 @@ local function AddDamageMeterButtonIconOverlay(btn, tex, leftInset, rightInset, 
 		mask:SetTexture("Interface\\BUTTONS\\WHITE8X8", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 	end
 
+	local lastW, lastH = nil, nil
 	local function updateMask()
 		local w = tex:GetWidth()
-		if not w or w <= 0 or DarkMode:IsSecret(w) then w = btn:GetWidth() end
-		if not w or w <= 0 or DarkMode:IsSecret(w) then w = 25 end
+		if DarkMode:IsSecret(w) or type(w) ~= "number" or w <= 0 then w = btn:GetWidth() end
+		if DarkMode:IsSecret(w) or type(w) ~= "number" or w <= 0 then w = lastW or 25 end
 		local h = tex:GetHeight()
-		if not h or h <= 0 or DarkMode:IsSecret(h) then h = btn:GetHeight() end
-		if not h or h <= 0 or DarkMode:IsSecret(h) then h = w end
+		if DarkMode:IsSecret(h) or type(h) ~= "number" or h <= 0 then h = btn:GetHeight() end
+		if DarkMode:IsSecret(h) or type(h) ~= "number" or h <= 0 then h = lastH or w end
+		lastW, lastH = w, h
 		mask:ClearAllPoints()
 		mask:SetPoint("TOPLEFT", tex, "TOPLEFT", w * lRatio, -h * tRatio)
 		mask:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", -w * rRatio, h * bRatio)
@@ -2108,7 +2110,7 @@ local function AddDamageMeterButtonIconOverlay(btn, tex, leftInset, rightInset, 
 	dmDamageMeter.overlays[tex] = icon
 
 	hooksecurefunc(tex, "SetAtlas", function(_, newAtlas)
-		if newAtlas then
+		if not DarkMode:IsSecret(newAtlas) and newAtlas then
 			icon:SetAtlas(newAtlas)
 			updateMask()
 		end
@@ -2119,7 +2121,7 @@ local function AddDamageMeterButtonIconOverlay(btn, tex, leftInset, rightInset, 
 		hooksecurefunc(btn, "SetNormalAtlas", function(sel, newAtlas)
 			local curNorm = sel.GetNormalTexture and sel:GetNormalTexture()
 			if curNorm and not DarkMode:IsForbidden(curNorm) then DarkMode:UpdateColor(curNorm, "ui") end
-			if newAtlas then
+			if not DarkMode:IsSecret(newAtlas) and newAtlas then
 				icon:SetAtlas(newAtlas)
 				updateMask()
 			end
@@ -2273,7 +2275,7 @@ function DarkMode:ColorDamageMeterMenu(menu)
 	for _, region in ipairs({menu:GetRegions()}) do
 		if not DarkMode:IsForbidden(region) and region.GetAtlas then
 			local atlas = region:GetAtlas()
-			local atlasLower = type(atlas) == "string" and atlas:lower() or ""
+			local atlasLower = not DarkMode:IsSecret(atlas) and type(atlas) == "string" and atlas:lower() or ""
 			if atlasLower == "common-dropdown-bg" or atlasLower == "common-dropdown-c-bg" then
 				local r, g, b = DarkMode:GetTypeColor("ui", region)
 				if r ~= nil and g ~= nil and b ~= nil then DarkMode:SetVertexColor(region, r, g, b) end
