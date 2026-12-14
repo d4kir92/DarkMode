@@ -483,6 +483,12 @@ local dmBagContainers = {
 	["hookedButtons"] = setmetatable({}, {__mode = "k"}),
 	["emptySlotIcons"] = setmetatable({}, {__mode = "k"}),
 	["emptyBagIcons"] = setmetatable({}, {__mode = "k"}),
+	["currencyBorders"] = setmetatable({}, {__mode = "k"}),
+	["currencySlices"] = {
+		{"Left", 4 / 32, 20 / 32, 44 / 128, 78 / 128},
+		{"Middle", 0, 1, 4 / 128, 38 / 128},
+		{"Right", 4 / 32, 20 / 32, 84 / 128, 118 / 128},
+	},
 }
 local dmDamageMeter = {
 	["windows"] = setmetatable({}, {__mode = "k"}),
@@ -2596,6 +2602,55 @@ local function ColorBagThreeSliceBorder(border)
 	end
 end
 
+local function IsBagCurrencyBoxBorder(border)
+	local left = border.Left
+	if not left or DarkMode:IsForbidden(left) or not left.GetAtlas then return false end
+	local ok, atlas = pcall(left.GetAtlas, left)
+	if not ok or type(atlas) ~= "string" or DarkMode:IsSecret(atlas) then return false end
+	local lower = atlas:lower()
+	return lower == "common-coinbox-left" or lower == "common-currencybox-left"
+end
+
+local function ColorBagCurrencyBorder(border)
+	if not border or DarkMode:IsForbidden(border) then return end
+	if not border.Left or not border.Middle or not border.Right or not IsBagCurrencyBoxBorder(border) then
+		ColorBagThreeSliceBorder(border)
+		return
+	end
+
+	local r, g, b, a = DarkMode:GetTypeColor("frames")
+	local enabled = r ~= nil and g ~= nil and b ~= nil
+	local entry = dmBagContainers.currencyBorders[border]
+	local slices = dmBagContainers.currencySlices
+	if enabled and not entry then
+		entry = {}
+		for i = 1, #slices do
+			local slice = slices[i]
+			local part = border[slice[1]]
+			if part and not DarkMode:IsForbidden(part) then
+				local overlay = border:CreateTexture(nil, "BORDER", nil, 1)
+				overlay:SetTexture("Interface\\AddOns\\DarkMode\\media\\currencybox_border")
+				overlay:SetTexCoord(slice[2], slice[3], slice[4], slice[5])
+				if overlay.SetTexelSnappingBias then overlay:SetTexelSnappingBias(0) end
+				overlay:SetAllPoints(part)
+				entry[slice[1]] = overlay
+			end
+		end
+
+		dmBagContainers.currencyBorders[border] = entry
+	end
+
+	for i = 1, #slices do
+		local key = slices[i][1]
+		local part = border[key]
+		if part and not DarkMode:IsForbidden(part) then DarkMode:SetTextureDesaturation(part, "button", enabled) end
+		if entry and entry[key] then
+			entry[key]:SetShown(enabled)
+			if enabled then DarkMode:SetVertexColor(entry[key], r, g, b, a, "frames") end
+		end
+	end
+end
+
 function DarkMode:ColorBagItemButton(itemButton)
 	if not itemButton or DarkMode:IsForbidden(itemButton) then return end
 	if not dmBagContainers.hookedButtons[itemButton] then
@@ -2689,17 +2744,20 @@ function DarkMode:ColorBagContainer(container)
 		end
 	end
 
-	if container.MoneyFrame and container.MoneyFrame.Border then ColorBagThreeSliceBorder(container.MoneyFrame.Border) end
+	if container.MoneyFrame and container.MoneyFrame.Border then ColorBagCurrencyBorder(container.MoneyFrame.Border) end
 	DarkMode:ColorBagContainerItems(container)
 end
 
 function DarkMode:UpdateBagContainers()
 	for container in pairs(dmBagContainers.containers) do
-		if not DarkMode:IsForbidden(container) then DarkMode:ColorBagContainerItems(container) end
+		if not DarkMode:IsForbidden(container) then
+			if container.MoneyFrame and container.MoneyFrame.Border then ColorBagCurrencyBorder(container.MoneyFrame.Border) end
+			DarkMode:ColorBagContainerItems(container)
+		end
 	end
 
 	local tokenFrame = getglobal("BackpackTokenFrame")
-	if tokenFrame and tokenFrame.Border then ColorBagThreeSliceBorder(tokenFrame.Border) end
+	if tokenFrame and tokenFrame.Border then ColorBagCurrencyBorder(tokenFrame.Border) end
 	local searchBox = getglobal("BagItemSearchBox")
 	if searchBox then ColorBagThreeSliceBorder(searchBox) end
 end
@@ -2713,7 +2771,7 @@ function DarkMode:SetupBagContainers()
 	end
 
 	local tokenFrame = getglobal("BackpackTokenFrame")
-	if tokenFrame and tokenFrame.Border then ColorBagThreeSliceBorder(tokenFrame.Border) end
+	if tokenFrame and tokenFrame.Border then ColorBagCurrencyBorder(tokenFrame.Border) end
 	local searchBox = getglobal("BagItemSearchBox")
 	if searchBox then ColorBagThreeSliceBorder(searchBox) end
 end

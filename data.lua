@@ -610,9 +610,7 @@ local DMFrames = {
 	},
 	["Bags"] = {
 		"BackpackTokenFrame",
-		"BackpackTokenFrame.Border",
 		"ContainerFrame1",
-		"ContainerFrame1.MoneyFrame.Border",
 		"ContainerFrame2",
 		"ContainerFrame3",
 		"ContainerFrame4",
@@ -626,7 +624,6 @@ local DMFrames = {
 		"ContainerFrame12",
 		"ContainerFrame13",
 		"ContainerFrameCombinedBags",
-		"ContainerFrameCombinedBags.MoneyFrame.Border",
 	},
 	["Trade"] = {
 		"TradeFrame",
