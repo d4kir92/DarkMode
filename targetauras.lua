@@ -689,7 +689,9 @@ function TA:Configure(host)
 	local canSplit = TA:Filter(helpful, notPlayer) ~= nil
 	if friendly then
 		if canSplit then
-			TA:SetGroup(container, "FirstMine", TA:Filter(helpful, player), maxBuffs)
+			TA:SetGroup(container, "FirstMine", TA:Filter(helpful, player), maxBuffs, {
+				["isFromPlayerOrPlayerPet"] = true
+			})
 			TA:SetGroup(container, "FirstShowAll", nil, 0)
 			TA:SetGroup(container, "FirstOther", TA:Filter(helpful, notPlayer), maxBuffs)
 		else
@@ -703,7 +705,9 @@ function TA:Configure(host)
 		local hideOthers = TA:ShouldHideOtherDebuffs(unit, friendly)
 		if hideOthers then
 			if canSplit then
-				TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs)
+				TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs, {
+					["isFromPlayerOrPlayerPet"] = true
+				})
 				TA:SetGroup(container, "FirstShowAll", TA:Filter(harmful, notPlayer, nameplate), maxDebuffs, {
 					["isFromPlayerOrPlayerPet"] = true,
 					["nameplateShowAll"] = true
@@ -725,7 +729,9 @@ function TA:Configure(host)
 				})
 			end
 		elseif canSplit then
-			TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs)
+			TA:SetGroup(container, "FirstMine", TA:Filter(harmful, player, nameplate), maxDebuffs, {
+				["isFromPlayerOrPlayerPet"] = true
+			})
 			TA:SetGroup(container, "FirstShowAll", nil, 0)
 			TA:SetGroup(container, "FirstOther", TA:Filter(harmful, notPlayer, nameplate), maxDebuffs)
 		else
