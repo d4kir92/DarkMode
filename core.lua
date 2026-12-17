@@ -679,6 +679,7 @@ function DarkMode:UpdateColors()
 	end
 	DarkMode:UpdateObjectiveTrackerButton()
 	DarkMode:UpdateQueueStatusButton()
+	DarkMode:SetupUIWidgetContainers()
 	DarkMode:UpdateDamageMeter()
 	DarkMode:SetupImproveAnySkillBars()
 	DarkMode:UpdateBagContainers()
@@ -2068,6 +2069,51 @@ function DarkMode:SetupCooldownViewerBars()
 	if type(viewer.GetItemFrames) == "function" then
 		for _, itemFrame in ipairs(viewer:GetItemFrames()) do
 			DarkMode:ColorCooldownViewerBar(itemFrame)
+		end
+	end
+end
+
+local dmUIWidgetContainers = setmetatable({}, {__mode = "k"})
+local dmUIWidgetContainerNames = {"UIWidgetTopCenterContainerFrame", "UIWidgetBelowMinimapContainerFrame"}
+local dmUIWidgetBarBorderKeys = {"BorderLeft", "BorderCenter", "BorderRight"}
+
+local function ColorUIWidgetStatusBarBorders(bar)
+	if not bar or DarkMode:IsForbidden(bar) then return end
+	if not bar.IsObjectType or not bar:IsObjectType("StatusBar") then return end
+	for _, key in ipairs(dmUIWidgetBarBorderKeys) do
+		local tex = bar[key]
+		if tex and not DarkMode:IsForbidden(tex) and tex.GetTexture then
+			local ok, id = pcall(tex.GetTexture, tex)
+			if ok and id ~= nil and not DarkMode:IsSecret(id) then DarkMode:UpdateColor(tex, "ui") end
+		end
+	end
+end
+
+function DarkMode:ColorUIWidgetFrame(widgetFrame)
+	if not widgetFrame or DarkMode:IsForbidden(widgetFrame) then return end
+	ColorUIWidgetStatusBarBorders(widgetFrame.LeftBar)
+	ColorUIWidgetStatusBarBorders(widgetFrame.RightBar)
+	ColorUIWidgetStatusBarBorders(widgetFrame.Bar)
+end
+
+function DarkMode:SetupUIWidgetContainers()
+	for _, name in ipairs(dmUIWidgetContainerNames) do
+		local container = getglobal(name)
+		if container and not DarkMode:IsForbidden(container) then
+			if not dmUIWidgetContainers[container] and type(container.ProcessWidget) == "function" then
+				dmUIWidgetContainers[container] = true
+				hooksecurefunc(container, "ProcessWidget", function(sel, widgetID)
+					if not sel or DarkMode:IsForbidden(sel) or type(sel.widgetFrames) ~= "table" then return end
+					local widgetFrame = sel.widgetFrames[widgetID]
+					if widgetFrame then DarkMode:ColorUIWidgetFrame(widgetFrame) end
+				end)
+			end
+
+			if type(container.widgetFrames) == "table" then
+				for _, widgetFrame in pairs(container.widgetFrames) do
+					DarkMode:ColorUIWidgetFrame(widgetFrame)
+				end
+			end
 		end
 	end
 end
@@ -3984,6 +4030,7 @@ function DarkMode:Event(event, ...)
 			DarkMode:SetupUnitMenuBorder()
 			DarkMode:SetupLossOfControlBorder()
 			DarkMode:SetupCooldownViewerBars()
+			DarkMode:SetupUIWidgetContainers()
 			DarkMode:SetupDamageMeter()
 			DarkMode:SetupImproveAnySkillBars()
 			DarkMode:SetupBBPNameplateHooks()
@@ -4246,6 +4293,7 @@ function DarkMode:Event(event, ...)
 		local from = ...
 		if from == "Blizzard_CompactRaidFrames" then DarkMode:SetupUnitFrameBuffBorders() end
 		if from == "Blizzard_CooldownViewer" then DarkMode:SetupCooldownViewerBars() end
+		if from == "Blizzard_UIWidgets" then DarkMode:SetupUIWidgetContainers() end
 		if from == "Blizzard_DamageMeter" then DarkMode:SetupDamageMeter() end
 		if from == "ThreatMeter" then DarkMode:SetupThreatMeter() end
 		if from == "ImproveAny" then DarkMode:SetupImproveAnySkillBars() end
