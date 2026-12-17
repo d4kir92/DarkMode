@@ -383,8 +383,6 @@ local DMUiAddons = {
 		"LFGListInviteDialog.Border",
 		"LFDRoleCheckPopup.Border",
 		"UIWidgetPowerBarContainerFrame",
-		"TimerTrackerTimer1StatusBarBorder",
-		"TimerTrackerTimer2StatusBarBorder",
 		"FocusFrame.FocusFrameContainer.FrameTexture",
 		"ArenaPrepFrame1Texture",
 		"ArenaPrepFrame2Texture",
@@ -708,10 +706,6 @@ local DMFrames = {
 		"AdventureMapQuestChoiceDialog",
 		"MovieFrame.CloseDialog.Border",
 		"CinematicFrameCloseDialog.Border",
-	},
-	["Timers"] = {
-		"TimerTrackerTimer1StatusBarBorder",
-		"TimerTrackerTimer2StatusBarBorder",
 	},
 	["System"] = {
 		"GameMenuFrame",

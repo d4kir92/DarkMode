@@ -55,6 +55,10 @@ function DarkMode:IsValidTexture(obj)
 	if DarkMode:IsForbidden(obj) then return false end
 	if obj.GetTexture and obj:GetTexture() ~= nil then return true end
 	if obj.GetTextureFilePath and obj:GetTextureFilePath() ~= nil then return true end
+	if obj.GetAtlas then
+		local ok, atlas = pcall(obj.GetAtlas, obj)
+		if ok and atlas ~= nil and atlas ~= "" and not DarkMode:IsSecret(atlas) then return true end
+	end
 	if type(obj) == "userdata" then return true end
 	return false
 end
@@ -127,12 +131,18 @@ function DarkMode:UpdateColor(texture, typ, from, skipIgnore)
 		if ok and not DarkMode:IsSecret(id) then textureId = id end
 	end
 
+	local hasAtlas = false
+	if texture.GetAtlas ~= nil then
+		local ok, atlas = pcall(texture.GetAtlas, texture)
+		if ok and atlas ~= nil and atlas ~= "" and not DarkMode:IsSecret(atlas) then hasAtlas = true end
+	end
+
 	local blockTable = DarkMode:GetTextureBlockTable()
 	if textureId and type(blockTable) == "table" and blockTable[textureId] and skipIgnore == nil then return false end
 	local alpha = texture:GetAlpha()
 	local readableAlpha = not DarkMode:IsSecret(alpha)
 	if readableAlpha and alpha == 0 then return false end
-	if textureId == nil and texture.SetColorTexture then
+	if textureId == nil and not hasAtlas and texture.SetColorTexture then
 		if DarkMode:IsColorType(typ) then
 			local r, g, b, a = DarkMode:GetTypeColor(typ, texture)
 			if r ~= nil and g ~= nil and b ~= nil then
@@ -143,7 +153,7 @@ function DarkMode:UpdateColor(texture, typ, from, skipIgnore)
 			DarkMode:INFO("[UpdateColor] #1 Missing type", typ)
 		end
 		return true
-	elseif textureId ~= nil and texture.SetVertexColor then
+	elseif (textureId ~= nil or hasAtlas) and texture.SetVertexColor then
 		if texture.SetText then return false end
 		if texture.dm_setup_texture == nil then
 			texture.dm_setup_texture = true
@@ -680,6 +690,7 @@ function DarkMode:UpdateColors()
 	DarkMode:UpdateObjectiveTrackerButton()
 	DarkMode:UpdateQueueStatusButton()
 	DarkMode:SetupUIWidgetContainers()
+	DarkMode:SetupTimerTracker()
 	DarkMode:UpdateDamageMeter()
 	DarkMode:SetupImproveAnySkillBars()
 	DarkMode:UpdateBagContainers()
@@ -2073,19 +2084,34 @@ function DarkMode:SetupCooldownViewerBars()
 	end
 end
 
-local dmUIWidgetContainers = setmetatable({}, {__mode = "k"})
-local dmUIWidgetContainerNames = {"UIWidgetTopCenterContainerFrame", "UIWidgetBelowMinimapContainerFrame"}
-local dmUIWidgetBarBorderKeys = {"BorderLeft", "BorderCenter", "BorderRight"}
+local dmUIWidget = {
+	["containers"] = setmetatable({}, {__mode = "k"}),
+	["mixins"] = setmetatable({}, {__mode = "k"}),
+	["managerHooked"] = false,
+	["containerNames"] = {"UIWidgetTopCenterContainerFrame", "UIWidgetBelowMinimapContainerFrame", "UIWidgetCenterScreenContainerFrame"},
+	["mixinNames"] = {"UIWidgetTemplateDoubleStatusBarMixin", "UIWidgetTemplateStatusBarMixin"},
+	["borderKeys"] = {"BorderLeft", "BorderCenter", "BorderRight"},
+}
+
+local function HasUIWidgetTexture(tex)
+	if not tex or DarkMode:IsForbidden(tex) then return false end
+	if tex.GetTexture then
+		local ok, id = pcall(tex.GetTexture, tex)
+		if ok and id ~= nil and id ~= 0 and not DarkMode:IsSecret(id) then return true end
+	end
+	if tex.GetAtlas then
+		local ok, atlas = pcall(tex.GetAtlas, tex)
+		if ok and atlas ~= nil and atlas ~= "" and not DarkMode:IsSecret(atlas) then return true end
+	end
+	return false
+end
 
 local function ColorUIWidgetStatusBarBorders(bar)
 	if not bar or DarkMode:IsForbidden(bar) then return end
 	if not bar.IsObjectType or not bar:IsObjectType("StatusBar") then return end
-	for _, key in ipairs(dmUIWidgetBarBorderKeys) do
+	for _, key in ipairs(dmUIWidget.borderKeys) do
 		local tex = bar[key]
-		if tex and not DarkMode:IsForbidden(tex) and tex.GetTexture then
-			local ok, id = pcall(tex.GetTexture, tex)
-			if ok and id ~= nil and not DarkMode:IsSecret(id) then DarkMode:UpdateColor(tex, "ui") end
-		end
+		if HasUIWidgetTexture(tex) then DarkMode:UpdateColor(tex, "ui") end
 	end
 end
 
@@ -2096,26 +2122,152 @@ function DarkMode:ColorUIWidgetFrame(widgetFrame)
 	ColorUIWidgetStatusBarBorders(widgetFrame.Bar)
 end
 
-function DarkMode:SetupUIWidgetContainers()
-	for _, name in ipairs(dmUIWidgetContainerNames) do
-		local container = getglobal(name)
-		if container and not DarkMode:IsForbidden(container) then
-			if not dmUIWidgetContainers[container] and type(container.ProcessWidget) == "function" then
-				dmUIWidgetContainers[container] = true
-				hooksecurefunc(container, "ProcessWidget", function(sel, widgetID)
-					if not sel or DarkMode:IsForbidden(sel) or type(sel.widgetFrames) ~= "table" then return end
-					local widgetFrame = sel.widgetFrames[widgetID]
-					if widgetFrame then DarkMode:ColorUIWidgetFrame(widgetFrame) end
-				end)
+local function ColorUIWidgetChildren(frame, depth)
+	if not frame or DarkMode:IsForbidden(frame) or depth > 2 then return end
+	DarkMode:ColorUIWidgetFrame(frame)
+	if frame.GetChildren then
+		local ok, children = pcall(function() return {frame:GetChildren()} end)
+		if ok and type(children) == "table" then
+			for _, child in ipairs(children) do
+				ColorUIWidgetChildren(child, depth + 1)
 			end
+		end
+	end
+end
 
-			if type(container.widgetFrames) == "table" then
-				for _, widgetFrame in pairs(container.widgetFrames) do
+local function ColorUIWidgetContainer(container)
+	if not container or DarkMode:IsForbidden(container) then return end
+	if type(container.widgetFrames) == "table" then
+		pcall(function()
+			for _, widgetFrame in pairs(container.widgetFrames) do
+				DarkMode:ColorUIWidgetFrame(widgetFrame)
+			end
+		end)
+	end
+	ColorUIWidgetChildren(container, 0)
+end
+
+local function HookUIWidgetContainer(container)
+	if not container or DarkMode:IsForbidden(container) then return end
+	if not dmUIWidget.containers[container] then
+		dmUIWidget.containers[container] = true
+		if type(container.ProcessWidget) == "function" then
+			hooksecurefunc(container, "ProcessWidget", function(sel, widgetID)
+				if not sel or DarkMode:IsForbidden(sel) then return end
+				local widgetFrame = nil
+				if widgetID ~= nil and not DarkMode:IsSecret(widgetID) and type(sel.widgetFrames) == "table" then
+					local ok, found = pcall(function() return sel.widgetFrames[widgetID] end)
+					if ok then widgetFrame = found end
+				end
+				if widgetFrame then
 					DarkMode:ColorUIWidgetFrame(widgetFrame)
+				else
+					ColorUIWidgetContainer(sel)
+				end
+			end)
+		end
+		if type(container.UpdateWidgetLayout) == "function" then
+			hooksecurefunc(container, "UpdateWidgetLayout", function(sel) ColorUIWidgetContainer(sel) end)
+		end
+	end
+	ColorUIWidgetContainer(container)
+end
+
+function DarkMode:SetupUIWidgetContainers()
+	for _, mixinName in ipairs(dmUIWidget.mixinNames) do
+		local mixin = _G[mixinName]
+		if type(mixin) == "table" and not dmUIWidget.mixins[mixin] and type(mixin.Setup) == "function" then
+			dmUIWidget.mixins[mixin] = true
+			hooksecurefunc(mixin, "Setup", function(widgetFrame) DarkMode:ColorUIWidgetFrame(widgetFrame) end)
+		end
+	end
+
+	for _, name in ipairs(dmUIWidget.containerNames) do
+		HookUIWidgetContainer(_G[name])
+	end
+
+	local manager = _G["UIWidgetManager"]
+	if type(manager) == "table" then
+		if not dmUIWidget.managerHooked and type(manager.OnWidgetContainerRegistered) == "function" then
+			dmUIWidget.managerHooked = true
+			hooksecurefunc(manager, "OnWidgetContainerRegistered", function(_, container) HookUIWidgetContainer(container) end)
+		end
+		if type(manager.registeredWidgetContainers) == "table" then
+			pcall(function()
+				for container in pairs(manager.registeredWidgetContainers) do
+					HookUIWidgetContainer(container)
+				end
+			end)
+		end
+	end
+end
+
+local dmTimerTracker = {
+	["frames"] = setmetatable({}, {__mode = "k"}),
+	["startHooked"] = false,
+}
+
+local function ColorTimerTrackerTimer(timer)
+	if not timer or DarkMode:IsForbidden(timer) then return end
+	local bar = timer.bar
+	local timerName = timer.GetName and timer:GetName()
+	if not bar and type(timerName) == "string" then bar = _G[timerName .. "StatusBar"] end
+	if not bar or DarkMode:IsForbidden(bar) then return end
+
+	local barName = bar.GetName and bar:GetName()
+	local border = (type(barName) == "string" and _G[barName .. "Border"]) or (type(timerName) == "string" and _G[timerName .. "StatusBarBorder"])
+	if border and not DarkMode:IsForbidden(border) then
+		DarkMode:UpdateColor(border, "ui")
+		return
+	end
+
+	if bar.GetRegions then
+		local fillTex = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+		local ok, regions = pcall(function() return {bar:GetRegions()} end)
+		if ok and type(regions) == "table" then
+			for _, region in ipairs(regions) do
+				if region and region ~= fillTex and not DarkMode:IsForbidden(region) and not region.SetText and HasUIWidgetTexture(region) then
+					DarkMode:UpdateColor(region, "ui")
 				end
 			end
 		end
 	end
+end
+
+function DarkMode:UpdateTimerTrackerBorders(tracker)
+	tracker = tracker or _G["TimerTracker"]
+	if tracker and not DarkMode:IsForbidden(tracker) and type(tracker.timerList) == "table" then
+		for _, timer in pairs(tracker.timerList) do
+			ColorTimerTrackerTimer(timer)
+		end
+	end
+
+	for i = 1, 5 do
+		local timer = _G["TimerTrackerTimer" .. i]
+		if timer then
+			ColorTimerTrackerTimer(timer)
+		else
+			local border = _G["TimerTrackerTimer" .. i .. "StatusBarBorder"]
+			if border and not DarkMode:IsForbidden(border) then DarkMode:UpdateColor(border, "ui") end
+		end
+	end
+end
+
+function DarkMode:SetupTimerTracker()
+	if not dmTimerTracker.startHooked and type(_G["TimerTracker_StartTimerOfType"]) == "function" then
+		dmTimerTracker.startHooked = true
+		hooksecurefunc("TimerTracker_StartTimerOfType", function(sel) DarkMode:UpdateTimerTrackerBorders(sel) end)
+	end
+
+	local tracker = _G["TimerTracker"]
+	if tracker and not DarkMode:IsForbidden(tracker) and not dmTimerTracker.frames[tracker] and tracker.HookScript then
+		dmTimerTracker.frames[tracker] = true
+		tracker:HookScript("OnEvent", function(sel, event)
+			if event == "START_TIMER" or event == "START_PLAYER_COUNTDOWN" then DarkMode:UpdateTimerTrackerBorders(sel) end
+		end)
+	end
+
+	DarkMode:UpdateTimerTrackerBorders(tracker)
 end
 
 local function AddDamageMeterButtonIconOverlay(btn, tex, leftInset, rightInset, topInset, bottomInset, circular)
@@ -4031,6 +4183,7 @@ function DarkMode:Event(event, ...)
 			DarkMode:SetupLossOfControlBorder()
 			DarkMode:SetupCooldownViewerBars()
 			DarkMode:SetupUIWidgetContainers()
+			DarkMode:SetupTimerTracker()
 			DarkMode:SetupDamageMeter()
 			DarkMode:SetupImproveAnySkillBars()
 			DarkMode:SetupBBPNameplateHooks()
@@ -4376,9 +4529,13 @@ vigor:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 vigor:RegisterEvent("PLAYER_ENTERING_WORLD")
 vigor:SetScript("OnEvent", function(sel, event)
 	if event == "PLAYER_ENTERING_WORLD" then
+		DarkMode:SetupUIWidgetContainers()
+		DarkMode:SetupTimerTracker()
 		DarkMode:After(1.1, function()
 			DarkMode:Debug(5, "UpdateVigor 1")
 			DarkMode:UpdateVigor()
+			DarkMode:SetupUIWidgetContainers()
+			DarkMode:SetupTimerTracker()
 		end, "PLAYER_ENTERING_WORLD")
 	elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
 		DarkMode:After(0.26, function()
