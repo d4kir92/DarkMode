@@ -291,6 +291,27 @@ function TA:SchedulePendingGlows()
 	TA.pendingFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
 end
 
+function TA:SyncIconMask(entry, shouldMask)
+	local button = entry.button
+	local icon = button and button.Icon
+	if not button or not icon then return end
+	if shouldMask then
+		if not entry.mask and button.CreateMaskTexture and icon.AddMaskTexture then
+			local ok, mask = pcall(button.CreateMaskTexture, button)
+			if ok and mask then
+				mask:SetTexture("Interface\\AddOns\\DarkMode\\media\\defaultbuff2_mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+				mask:SetAllPoints(icon)
+				entry.mask = mask
+				entry.maskApplied = false
+			end
+		end
+
+		if entry.mask and not entry.maskApplied and icon.AddMaskTexture and pcall(icon.AddMaskTexture, icon, entry.mask) then entry.maskApplied = true end
+	elseif entry.mask and entry.maskApplied and icon.RemoveMaskTexture and pcall(icon.RemoveMaskTexture, icon, entry.mask) then
+		entry.maskApplied = false
+	end
+end
+
 function TA:ApplyBorder(entry)
 	local button = entry.button
 	local border = entry.texture
@@ -308,11 +329,13 @@ function TA:ApplyBorder(entry)
 	end
 
 	if not enabled then
+		TA:SyncIconMask(entry, false)
 		if not pcall(border.Hide, border) then TA:SchedulePendingGlows() end
 		return
 	end
 
 	local thin = DarkMode:IsEnabled("THINBORDERS", false)
+	TA:SyncIconMask(entry, not thin)
 	local path = "Interface\\AddOns\\DarkMode\\media\\" .. (thin and "border_thin" or "defaultbuff2")
 	local opts = {
 		["style"] = styles.CustomAsset,

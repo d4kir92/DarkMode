@@ -1148,6 +1148,8 @@ function DarkMode:UpdateColors()
 	DarkMode:UpdateWindowButtons()
 	if GameMenuFrame and GameMenuFrame:IsShown() then DarkMode:UpdateGameMenuButtons(GameMenuFrame) end
 	DarkMode:UpdateBBFCastbarBorders()
+	DarkMode:UpdateMirrorTimerBorders()
+	DarkMode:UpdatePetHappinessBorders()
 	DarkMode:ColorNameplates()
 	DarkMode:UpdateAuraButtonTooltip()
 	if DarkMode.UpdateTargetAuraBorders then DarkMode:UpdateTargetAuraBorders() end
@@ -1293,15 +1295,75 @@ function DarkMode:UpdateBBFCustomCastbars()
 	DarkMode:UpdateMirrorTimerBorders()
 end
 
-function DarkMode:UpdateMirrorTimerBorders()
-	local container = MirrorTimerContainer
-	if container == nil or type(container.mirrorTimers) ~= "table" then return end
-	for _, timerFrame in ipairs(container.mirrorTimers) do
-		DarkMode:ColorBBFCastbarBorder(timerFrame)
-		for _, key in ipairs({"Border", "TextBorder"}) do
-			if timerFrame[key] then DarkMode:LockColorType(timerFrame[key], "ui") end
+local dmMirrorTimerHooked = setmetatable({}, {__mode = "k"})
+local dmPetHappiness = setmetatable({}, {__mode = "k"})
+
+local function ColorMirrorTimerFrame(timerFrame)
+	if not timerFrame or DarkMode:IsForbidden(timerFrame) then return end
+	DarkMode:ColorBBFCastbarBorder(timerFrame)
+	for _, key in ipairs({"Border", "TextBorder"}) do
+		if timerFrame[key] then DarkMode:LockColorType(timerFrame[key], "ui") end
+	end
+
+	if not timerFrame.GetRegions then return end
+	for _, region in ipairs({timerFrame:GetRegions()}) do
+		if region and not DarkMode:IsForbidden(region) and region.GetAtlas then
+			local ok, atlas = pcall(region.GetAtlas, region)
+			if ok and not DarkMode:IsSecret(atlas) and atlas == "ui-castingbar-background" then DarkMode:LockColorType(region, "ui") end
 		end
 	end
+end
+
+function DarkMode:UpdateMirrorTimerBorders()
+	local container = MirrorTimerContainer
+	if container == nil or DarkMode:IsForbidden(container) then return end
+	if not dmMirrorTimerHooked[container] and type(container.SetupTimer) == "function" then
+		dmMirrorTimerHooked[container] = true
+		hooksecurefunc(container, "SetupTimer", function() DarkMode:UpdateMirrorTimerBorders() end)
+	end
+
+	if type(container.mirrorTimers) ~= "table" then return end
+	for _, timerFrame in ipairs(container.mirrorTimers) do
+		ColorMirrorTimerFrame(timerFrame)
+	end
+end
+
+function DarkMode:UpdatePetHappinessBorder(frame, colorType)
+	if not frame or DarkMode:IsForbidden(frame) then return end
+	local tex = frame.Texture
+	if tex == nil and frame.GetName then
+		local name = frame:GetName()
+		if name then tex = _G[name .. "Texture"] end
+	end
+
+	if not tex or DarkMode:IsForbidden(tex) then return end
+	local typ = colorType or "uf"
+	local r, g, b = DarkMode:GetTypeColor(typ)
+	local enabled = r ~= nil and g ~= nil and b ~= nil
+	local border = dmPetHappiness[frame]
+	if enabled and not border and frame.CreateTexture then
+		border = frame:CreateTexture(nil, "OVERLAY", nil, 7)
+		border:SetTexture("Interface\\AddOns\\DarkMode\\media\\pethappiness_border")
+		dmPetHappiness[frame] = border
+	end
+
+	if border and not DarkMode:IsForbidden(border) then
+		if enabled then
+			border:ClearAllPoints()
+			border:SetAllPoints(tex)
+			border:Show()
+			local cr, cg, cb, ca = DarkMode:GetTypeColor(typ, border)
+			DarkMode:SetVertexColor(border, cr, cg, cb, ca, typ)
+		else
+			border:Hide()
+			DarkMode:SetTextureDesaturation(border, "grayscale", false)
+		end
+	end
+end
+
+function DarkMode:UpdatePetHappinessBorders()
+	if PetFrameHappiness then DarkMode:UpdatePetHappinessBorder(PetFrameHappiness, "uf") end
+	if PetStableFrame and PetStableFrame.diet then DarkMode:UpdatePetHappinessBorder(PetStableFrame.diet, "frames") end
 end
 
 function DarkMode:FindTextures(frame, typ, findName, show)
@@ -2355,6 +2417,34 @@ tf:SetScript("OnEvent", function()
 end)
 
 local dmAuraTypeHooked = setmetatable({}, {__mode = "k"})
+local dmAuraMasks = setmetatable({}, {__mode = "k"})
+
+local function SyncAuraIconMask(btn, icon, shouldMask)
+	if not btn or not icon or DarkMode:IsForbidden(btn) or DarkMode:IsForbidden(icon) then return end
+	local entry = dmAuraMasks[icon]
+	if shouldMask then
+		if not entry and btn.CreateMaskTexture and icon.AddMaskTexture then
+			local mask = btn:CreateMaskTexture()
+			mask:SetTexture("Interface\\AddOns\\DarkMode\\media\\defaultbuff2_mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mask:SetAllPoints(icon)
+			entry = {
+				["mask"] = mask,
+				["applied"] = false
+			}
+			dmAuraMasks[icon] = entry
+		end
+
+		if entry and not entry.applied and icon.AddMaskTexture then
+			entry.mask:ClearAllPoints()
+			entry.mask:SetAllPoints(icon)
+			icon:AddMaskTexture(entry.mask)
+			entry.applied = true
+		end
+	elseif entry and entry.applied and icon.RemoveMaskTexture then
+		icon:RemoveMaskTexture(entry.mask)
+		entry.applied = false
+	end
+end
 
 local function IsTempEnchantAuraButton(btn)
 	if not btn or DarkMode:IsForbidden(btn) then return false end
@@ -2381,20 +2471,28 @@ function DarkMode:SyncAuraButtonBorder(btn, keepIconCoords)
 	local maskAll = DarkMode:IsEnabled("MASKBUFFSANDDEBUFFS", true)
 	local isTempEnchant = IsTempEnchantAuraButton(btn)
 	local shouldShow = maskAll and (not isTempEnchant or DarkMode:IsEnabled("MASKTEMPENCHANTS", true))
+	local icon = btn.Icon or btn.icon or btn
 	if shouldShow then
+		local thin = DarkMode:IsEnabled("THINBORDERS", false)
 		if not btn.dmAuraBorder then
 			DarkMode:ColorAuraButton(btn, keepIconCoords)
 		else
+			local texture = thin and "border_thin" or "defaultbuff2"
+			btn.dmAuraBorder:SetTexture("Interface\\AddOns\\DarkMode\\media\\" .. texture)
 			btn.dmAuraBorder:Show()
-			local icon = btn.Icon or btn.icon or btn
-			if DarkMode:IsEnabled("THINBORDERS", false) and not keepIconCoords and icon.SetTexCoord then
-				local inset = 0.075
-				icon:SetTexCoord(inset, 1 - inset, inset, 1 - inset)
+			if not keepIconCoords and icon.SetTexCoord then
+				if thin then
+					local inset = 0.075
+					icon:SetTexCoord(inset, 1 - inset, inset, 1 - inset)
+				else
+					icon:SetTexCoord(0, 1, 0, 1)
+				end
 			end
+			SyncAuraIconMask(btn, icon, not thin)
 		end
 	elseif btn.dmAuraBorder then
 		btn.dmAuraBorder:Hide()
-		local icon = btn.Icon or btn.icon or btn
+		SyncAuraIconMask(btn, icon, false)
 		if not keepIconCoords and icon.SetTexCoord then icon:SetTexCoord(0, 1, 0, 1) end
 	end
 end
@@ -2402,6 +2500,12 @@ end
 function DarkMode:UpdateBuffFrameBorders()
 	if BuffFrame and BuffFrame.auraFrames then
 		for _, btn in pairs(BuffFrame.auraFrames) do
+			if btn and not DarkMode:IsForbidden(btn) and not (btn.__MSQ_Mask or btn.__MSQ_Normal or btn.__MSQ_NewNormal) then DarkMode:SyncAuraButtonBorder(btn) end
+		end
+	end
+
+	if DebuffFrame and DebuffFrame.auraFrames then
+		for _, btn in pairs(DebuffFrame.auraFrames) do
 			if btn and not DarkMode:IsForbidden(btn) and not (btn.__MSQ_Mask or btn.__MSQ_Normal or btn.__MSQ_NewNormal) then DarkMode:SyncAuraButtonBorder(btn) end
 		end
 	end
@@ -2424,6 +2528,7 @@ function DarkMode:ColorAuraButton(btn, keepIconCoords)
 	local texture = thin and "border_thin" or "defaultbuff2"
 	border:SetTexture("Interface\\AddOns\\DarkMode\\media\\" .. texture)
 	border:SetAllPoints(icon)
+	SyncAuraIconMask(btn, icon, not thin)
 	DarkMode:UpdateColor(border, "buffsanddebuffs")
 end
 
@@ -4324,6 +4429,8 @@ function DarkMode:UpdateTrufiGCDBorders()
 				else
 					icon:SetTexCoord(0, 1, 0, 1)
 				end
+
+				SyncAuraIconMask(btn, icon, show and not thin)
 			end
 		end
 	end
@@ -4984,6 +5091,8 @@ function DarkMode:Event(event, ...)
 				DarkMode:SearchUi("setup")
 				DarkMode:ColorNameplates()
 				DarkMode:UpdateBBFCastbarBorders()
+				DarkMode:UpdateMirrorTimerBorders()
+				DarkMode:UpdatePetHappinessBorders()
 				DarkMode:UpdateObjectiveTrackerButton()
 				DarkMode:UpdateActionBarPageSwitcher()
 				DarkMode:UpdateBuffCollapseButton()
@@ -5065,6 +5174,8 @@ function DarkMode:Event(event, ...)
 		if from == "ThreatMeter" then DarkMode:SetupThreatMeter() end
 		if from == "ImproveAny" then DarkMode:SetupImproveAnySkillBars() end
 		if from == "Blizzard_QueueStatusFrame" then DarkMode:UpdateQueueStatusButton() end
+		if from == "Blizzard_MirrorTimer" then DarkMode:UpdateMirrorTimerBorders() end
+		if from == "Blizzard_StableUI" then DarkMode:UpdatePetHappinessBorders() end
 		if from == "Blizzard_TokenUI" then DarkMode:SetupBagContainers() end
 		if from == "BetterBlizzPlates" then DarkMode:SetupBBPNameplateHooks() end
 		if from == "Blizzard_GamepadActionBars" then DarkMode:After(0.1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars") end

@@ -433,6 +433,7 @@ local function DMBuildElementList()
 	DMAddCheckbox("DESATURATE", true, function(value) DarkMode:UpdateGrayscale(value) end, nil, "LID_DESATURATE_TOOLTIP")
 	if not masque then
 		DMAddCheckbox("THINBORDERS", false, function()
+			if DarkMode.UpdateBuffFrameBorders then DarkMode:UpdateBuffFrameBorders() end
 			if DarkMode.UpdateTargetAuraBorders then DarkMode:UpdateTargetAuraBorders() end
 			if DarkMode.UpdateTargetAuraPreview then DarkMode:UpdateTargetAuraPreview() end
 			if DarkMode.UpdateTrufiGCDBorders then DarkMode:UpdateTrufiGCDBorders() end
