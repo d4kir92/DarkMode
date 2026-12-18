@@ -82,6 +82,31 @@ local function DMUpdateMainActionBarDividers(bar, typ)
 	DMUpdateActionBarDividerPool(bar.VerticalDividersPool, typ)
 end
 
+local dmStatusBarDividersHooked = setmetatable({}, {__mode = "k"})
+
+local function DMColorStatusTrackingBarContainer(container, seen)
+	if not container or seen[container] or DarkMode:IsForbidden(container) then return end
+	seen[container] = true
+	if not dmStatusBarDividersHooked[container] and type(container.UpdateDividers) == "function" then
+		dmStatusBarDividersHooked[container] = true
+		hooksecurefunc(container, "UpdateDividers", function(bar) DMUpdateMainActionBarDividers(bar, "ui") end)
+	end
+
+	DMUpdateMainActionBarDividers(container, "ui")
+end
+
+function DarkMode:UpdateStatusTrackingBarDividers()
+	local seen = {}
+	if StatusTrackingBarManager and type(StatusTrackingBarManager.barContainers) == "table" then
+		for _, container in ipairs(StatusTrackingBarManager.barContainers) do
+			DMColorStatusTrackingBarContainer(container, seen)
+		end
+	end
+
+	DMColorStatusTrackingBarContainer(MainStatusTrackingBarContainer, seen)
+	DMColorStatusTrackingBarContainer(SecondaryStatusTrackingBarContainer, seen)
+end
+
 function DarkMode:LockColorType(texture, typ)
 	if not DarkMode:IsValidTexture(texture) or texture.dmLockType == typ then return end
 	texture.dmLockType = typ
@@ -1149,6 +1174,7 @@ function DarkMode:UpdateColors()
 	if GameMenuFrame and GameMenuFrame:IsShown() then DarkMode:UpdateGameMenuButtons(GameMenuFrame) end
 	DarkMode:UpdateBBFCastbarBorders()
 	DarkMode:UpdateMirrorTimerBorders()
+	DarkMode:UpdateStatusTrackingBarDividers()
 	DarkMode:UpdatePetHappinessBorders()
 	DarkMode:ColorNameplates()
 	DarkMode:UpdateAuraButtonTooltip()
@@ -1868,6 +1894,7 @@ function DarkMode:SearchUi(from)
 		end
 		DMUpdateMainActionBarDividers(BagsBar, "bags")
 	end
+	DarkMode:UpdateStatusTrackingBarDividers()
 	if MinimapCluster and MinimapCluster.DielFrame then DarkMode:ForeachRegions(MinimapCluster.DielFrame, function(region) if region.IsObjectType and region:IsObjectType("Texture") and region:GetDrawLayer() == "OVERLAY" then DarkMode:UpdateColor(region, "ui") end end, "DielFrame") end
 	if TotemFrame then
 		for i = 1, 4 do
@@ -2460,7 +2487,7 @@ local function IsTempEnchantAuraButton(btn)
 end
 
 function DarkMode:SyncAuraButtonBorder(btn, keepIconCoords)
-	if not btn or DarkMode:IsForbidden(btn) then return end
+	if not btn or DarkMode:IsForbidden(btn) or btn.isAuraAnchor then return end
 	if not dmAuraTypeHooked[btn] and type(btn.UpdateAuraType) == "function" then
 		dmAuraTypeHooked[btn] = true
 		hooksecurefunc(btn, "UpdateAuraType", function(sel)
@@ -2504,17 +2531,11 @@ function DarkMode:UpdateBuffFrameBorders()
 		end
 	end
 
-	if DebuffFrame and DebuffFrame.auraFrames then
-		for _, btn in pairs(DebuffFrame.auraFrames) do
-			if btn and not DarkMode:IsForbidden(btn) and not (btn.__MSQ_Mask or btn.__MSQ_Normal or btn.__MSQ_NewNormal) then DarkMode:SyncAuraButtonBorder(btn) end
-		end
-	end
-
 	DarkMode:UpdateBuffCollapseButton()
 end
 
 function DarkMode:ColorAuraButton(btn, keepIconCoords)
-	if not btn or DarkMode:IsForbidden(btn) or btn.dmAuraBorder or not DarkMode:IsEnabled("MASKBUFFSANDDEBUFFS", true) then return end
+	if not btn or DarkMode:IsForbidden(btn) or btn.isAuraAnchor or btn.dmAuraBorder or not DarkMode:IsEnabled("MASKBUFFSANDDEBUFFS", true) then return end
 	if IsTempEnchantAuraButton(btn) and not DarkMode:IsEnabled("MASKTEMPENCHANTS", true) then return end
 	local icon = btn.Icon or btn.icon or btn
 	local thin = DarkMode:IsEnabled("THINBORDERS", false)
