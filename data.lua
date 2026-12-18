@@ -1809,3 +1809,57 @@ local DMIgnoreTextureKeys = {
 function DarkMode:GetIgnoreTextureKey(name)
 	return DMIgnoreTextureKeys[name]
 end
+
+-- format: multiline
+local DMDarkZoneMaps = {
+	[18] = true,
+	[21] = true,
+	[22] = true,
+	[23] = true,
+	[32] = true,
+	[36] = true,
+	[42] = true,
+	[47] = true,
+	[77] = true,
+	[90] = true,
+	[95] = true,
+	[102] = true,
+	[104] = true,
+	[109] = true,
+	[118] = true,
+	[121] = true,
+	[207] = true,
+	[241] = true,
+	[422] = true,
+	[465] = true,
+	[539] = true,
+	[863] = true,
+	[896] = true,
+	[1420] = true,
+	[1421] = true,
+	[1422] = true,
+	[1423] = true,
+	[1427] = true,
+	[1428] = true,
+	[1430] = true,
+	[1431] = true,
+	[1448] = true,
+	[1458] = true,
+	[1525] = true,
+	[1536] = true,
+	[1543] = true,
+	[1565] = true,
+	[1942] = true,
+	[1946] = true,
+	[1948] = true,
+	[1953] = true,
+	[1961] = true,
+	[2133] = true,
+	[2214] = true,
+	[2216] = true,
+	[2255] = true,
+}
+
+function DarkMode:IsDarkZoneMap(mapID)
+	return mapID ~= nil and DMDarkZoneMaps[mapID] == true
+end

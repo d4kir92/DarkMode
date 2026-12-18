@@ -502,6 +502,62 @@ local function DMBuildElementList()
 		DMAddCheckbox("SHADOWACTIONBARS", false, nil, nil, "LID_SHADOWACTIONBARS_TOOLTIP")
 	end
 
+	local darkenChoices = {
+		{["value"] = 0, ["label"] = "LID_Off"},
+		{["value"] = 1, ["label"] = "LID_DARKENSPELLS_PERMANENT"},
+		{["value"] = 2, ["label"] = "LID_DARKENSPELLS_AUTOMATIC"},
+	}
+	local darkenDropdown = dmSettings:AddDropdown({
+		["label"] = "LID_DARKENSPELLS",
+		["search"] = "DARKENSPELLS",
+		["added"] = "2026-12-18",
+		["whatsNew"] = "LID_DARKENSPELLS_TOOLTIP",
+		["value"] = DarkMode.GetDarkenSpellsMode and DarkMode:GetDarkenSpellsMode() or DarkMode:DMGV("DARKENSPELLS", 0),
+		["width"] = DMDROPDOWNWIDTH,
+		["choices"] = darkenChoices,
+		["func"] = function(value)
+			DarkMode:DMSV("DARKENSPELLS", value)
+			dmSettings:UpdateDependencies()
+			if DarkMode.UpdateSpellDarkening then DarkMode:UpdateSpellDarkening(true) end
+		end
+	})
+	DMAttachTooltip(darkenDropdown, "LID_DARKENSPELLS_TOOLTIP")
+	DMAttachTooltip(darkenDropdown and darkenDropdown.control, "LID_DARKENSPELLS_TOOLTIP")
+	local function IsDarkenSpellsEnabled()
+		return (DarkMode.GetDarkenSpellsMode and DarkMode:GetDarkenSpellsMode() or 0) ~= 0
+	end
+
+	local function IsDarkenSpellsAuto()
+		return (DarkMode.GetDarkenSpellsMode and DarkMode:GetDarkenSpellsMode() or 0) == 2
+	end
+
+	local darkenSlider = dmSettings:AddDependency(dmSettings:AddSlider({
+		["label"] = "LID_DARKENSPELLSAMOUNT",
+		["search"] = "DARKENSPELLSAMOUNT",
+		["added"] = "2026-12-18",
+		["whatsNew"] = "LID_DARKENSPELLSAMOUNT_TOOLTIP",
+		["min"] = 5,
+		["max"] = 75,
+		["step"] = 5,
+		["decimals"] = 0,
+		["value"] = DarkMode.GetDarkenSpellsAmount and DarkMode:GetDarkenSpellsAmount() or 40,
+		["func"] = function(value)
+			DarkMode:DMSV("DARKENSPELLSAMOUNT", value)
+			if DarkMode.UpdateSpellDarkening then DarkMode:UpdateSpellDarkening(true) end
+		end
+	}), IsDarkenSpellsEnabled)
+	dmSettings:AddRequirement(darkenSlider, darkenDropdown)
+	DMAttachTooltip(darkenSlider, "LID_DARKENSPELLSAMOUNT_TOOLTIP")
+	DMAttachTooltip(darkenSlider and darkenSlider.slider, "LID_DARKENSPELLSAMOUNT_TOOLTIP")
+	for _, key in ipairs({"DARKENSPELLSREALLIFE", "DARKENSPELLSINGAME", "DARKENSPELLSINDOORS", "DARKENSPELLSDARKZONES"}) do
+		local cb = dmSettings:AddDependency(DMAddCheckbox(key, true, function()
+			if DarkMode.UpdateSpellDarkening then DarkMode:UpdateSpellDarkening(true) end
+		end, "2026-12-18", "LID_" .. key .. "_TOOLTIP"), IsDarkenSpellsAuto)
+		dmSettings:AddRequirement(cb, darkenDropdown)
+	end
+
+	dmSettings:UpdateDependencies()
+
 	DMAddCategory("BUFFSANDDEBUFFS", "LID_BUFFSANDDEBUFFS")
 	DMAddColorMode("COLORMODEBAD", 1, "CUSTOMBADC", true)
 	if not masque then

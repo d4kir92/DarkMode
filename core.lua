@@ -486,6 +486,454 @@ function DarkMode:UpdateButtonSurfaceColors(textures, r, g, b, a)
 	end
 end
 
+local dmBrighterControls = {
+	["hookedButtons"] = setmetatable({}, {__mode = "k"}),
+	["hookedTextures"] = setmetatable({}, {__mode = "k"}),
+	["hookedTexts"] = setmetatable({}, {__mode = "k"}),
+	["originalTextColors"] = setmetatable({}, {__mode = "k"}),
+	["updating"] = setmetatable({}, {__mode = "k"}),
+}
+local dmSpellDim = {
+	["overlays"] = setmetatable({}, {__mode = "k"}),
+	["icons"] = setmetatable({}, {__mode = "k"}),
+	["hookedIcons"] = setmetatable({}, {__mode = "k"}),
+	["flyoutHooked"] = false,
+	["eventsFrame"] = nil,
+	["eventsRegistered"] = false,
+	["ticker"] = nil,
+	["currentAlpha"] = 0,
+	["targetAlpha"] = 0,
+	["fadeSpeed"] = 0.6,
+}
+
+local function DMColorBrighterTexture(tex, typ)
+	if not tex or DarkMode:IsForbidden(tex) or not tex.SetVertexColor then return end
+	if not DarkMode:IsValidTexture(tex) then return end
+	DarkMode:AddBrighterTexture(tex)
+	if dmBrighterControls.hookedTextures[tex] == nil then
+		dmBrighterControls.hookedTextures[tex] = typ
+		hooksecurefunc(tex, "SetVertexColor", function(sel, olr, olg, olb, ola)
+			if DarkMode:IsForbidden(sel) or dmBrighterControls.updating[sel] then return end
+			local hookTyp = dmBrighterControls.hookedTextures[sel]
+			if not hookTyp then return end
+			local r, g, b, a = DarkMode:GetTypeColor(hookTyp, sel)
+			if r ~= nil and g ~= nil and b ~= nil then
+				if not DarkMode:IsSecret(ola) and ola and ola < 1 then a = ola end
+				dmBrighterControls.updating[sel] = true
+				DarkMode:SetVertexColor(sel, r, g, b, a, hookTyp)
+				dmBrighterControls.updating[sel] = nil
+			end
+		end)
+		if type(tex.SetAtlas) == "function" then
+			hooksecurefunc(tex, "SetAtlas", function(sel)
+				if DarkMode:IsForbidden(sel) or dmBrighterControls.updating[sel] then return end
+				local hookTyp = dmBrighterControls.hookedTextures[sel]
+				if hookTyp then DMColorBrighterTexture(sel, hookTyp) end
+			end)
+		end
+	else
+		dmBrighterControls.hookedTextures[tex] = typ
+	end
+
+	local r, g, b, a = DarkMode:GetTypeColor(typ, tex)
+	local alpha = tex.GetAlpha and tex:GetAlpha() or nil
+	local readableAlpha = alpha ~= nil and not DarkMode:IsSecret(alpha)
+	dmBrighterControls.updating[tex] = true
+	if r ~= nil and g ~= nil and b ~= nil then
+		if readableAlpha and alpha < 1 then a = alpha end
+		DarkMode:SetVertexColor(tex, r, g, b, a, typ)
+	else
+		DarkMode:SetTextureDesaturation(tex, "grayscale", false)
+		DarkMode:SetVertexColor(tex, 1, 1, 1, readableAlpha and alpha or 1, typ)
+	end
+	dmBrighterControls.updating[tex] = nil
+end
+
+local function DMColorBrighterButton(btn, typ, includeChecked)
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	if btn.GetNormalTexture then DMColorBrighterTexture(btn:GetNormalTexture(), typ) end
+	if btn.GetPushedTexture then DMColorBrighterTexture(btn:GetPushedTexture(), typ) end
+	if btn.GetDisabledTexture then DMColorBrighterTexture(btn:GetDisabledTexture(), typ) end
+	if includeChecked and btn.GetCheckedTexture then DMColorBrighterTexture(btn:GetCheckedTexture(), typ) end
+	if btn.Icon then DMColorBrighterTexture(btn.Icon, typ) end
+	if btn.Texture then DMColorBrighterTexture(btn.Texture, typ) end
+	if dmBrighterControls.hookedButtons[btn] == nil then
+		dmBrighterControls.hookedButtons[btn] = {typ, includeChecked}
+		local function OnButtonTextureChange(sel)
+			local info = dmBrighterControls.hookedButtons[sel]
+			if info then DMColorBrighterButton(sel, info[1], info[2]) end
+		end
+
+		for _, method in ipairs({"SetNormalAtlas", "SetNormalTexture", "SetPushedAtlas", "SetPushedTexture", "SetDisabledAtlas", "SetDisabledTexture"}) do
+			if type(btn[method]) == "function" then hooksecurefunc(btn, method, OnButtonTextureChange) end
+		end
+
+		if includeChecked then
+			for _, method in ipairs({"SetCheckedAtlas", "SetCheckedTexture", "UpdateOrientation"}) do
+				if type(btn[method]) == "function" then hooksecurefunc(btn, method, OnButtonTextureChange) end
+			end
+		end
+	else
+		dmBrighterControls.hookedButtons[btn][1] = typ
+		dmBrighterControls.hookedButtons[btn][2] = includeChecked
+	end
+end
+
+local function DMColorBrighterText(fs, typ)
+	if not fs or DarkMode:IsForbidden(fs) or not fs.SetTextColor then return end
+	if dmBrighterControls.originalTextColors[fs] == nil then
+		local orr, org, orb, ora = 1, 0.82, 0, 1
+		if fs.GetTextColor then
+			local cr, cg, cb, ca = fs:GetTextColor()
+			if cr ~= nil and cg ~= nil and cb ~= nil and not DarkMode:IsSecret(cr) then
+				orr, org, orb, ora = cr, cg, cb, ca or 1
+			end
+		end
+		dmBrighterControls.originalTextColors[fs] = {orr, org, orb, ora}
+	end
+
+	DarkMode:AddBrighterTexture(fs)
+	if dmBrighterControls.hookedTexts[fs] == nil then
+		dmBrighterControls.hookedTexts[fs] = typ
+		hooksecurefunc(fs, "SetTextColor", function(sel, cr, cg, cb, ca)
+			if DarkMode:IsForbidden(sel) or dmBrighterControls.updating[sel] then return end
+			local hookTyp = dmBrighterControls.hookedTexts[sel]
+			if not hookTyp then return end
+			if cr ~= nil and cg ~= nil and cb ~= nil and not DarkMode:IsSecret(cr) then
+				dmBrighterControls.originalTextColors[sel] = {cr, cg, cb, ca or 1}
+			end
+
+			local r, g, b, a = DarkMode:GetTypeColor(hookTyp, sel)
+			if r ~= nil and g ~= nil and b ~= nil then
+				dmBrighterControls.updating[sel] = true
+				sel:SetTextColor(r, g, b, a or 1)
+				dmBrighterControls.updating[sel] = nil
+			end
+		end)
+	else
+		dmBrighterControls.hookedTexts[fs] = typ
+	end
+
+	local r, g, b, a = DarkMode:GetTypeColor(typ, fs)
+	dmBrighterControls.updating[fs] = true
+	if r ~= nil and g ~= nil and b ~= nil then
+		fs:SetTextColor(r, g, b, a or 1)
+	else
+		local orig = dmBrighterControls.originalTextColors[fs]
+		fs:SetTextColor(orig[1], orig[2], orig[3], orig[4])
+	end
+	dmBrighterControls.updating[fs] = nil
+end
+
+function DarkMode:UpdateActionBarPageSwitcher()
+	for _, bar in ipairs({MainActionBar, MainMenuBar}) do
+		local pager = bar and not DarkMode:IsForbidden(bar) and bar.ActionBarPageNumber or nil
+		if pager and not DarkMode:IsForbidden(pager) then
+			DMColorBrighterButton(pager.UpButton, "actionbuttons", false)
+			DMColorBrighterButton(pager.DownButton, "actionbuttons", false)
+			DMColorBrighterText(pager.Text, "actionbuttons")
+		end
+	end
+
+	DMColorBrighterButton(_G["ActionBarUpButton"], "actionbuttons", false)
+	DMColorBrighterButton(_G["ActionBarDownButton"], "actionbuttons", false)
+	DMColorBrighterText(_G["MainMenuBarPageNumber"], "actionbuttons")
+end
+
+function DarkMode:UpdateBuffCollapseButton()
+	if BuffFrame and not DarkMode:IsForbidden(BuffFrame) and BuffFrame.CollapseAndExpandButton then
+		DMColorBrighterButton(BuffFrame.CollapseAndExpandButton, "buffsanddebuffs", true)
+	end
+end
+
+function DarkMode:GetDarkenSpellsMode()
+	local mode = tonumber(DarkMode:DMGV("DARKENSPELLS", 0)) or 0
+	if mode ~= 0 and mode ~= 1 and mode ~= 2 then return 0 end
+	return mode
+end
+
+function DarkMode:GetDarkenSpellsAmount()
+	local amount = tonumber(DarkMode:DMGV("DARKENSPELLSAMOUNT", 40)) or 40
+	return DarkMode:MClamp(amount, 5, 75)
+end
+
+function DarkMode:EvalTimeDarkness(hourFrac, duskStart, duskEnd, dawnStart, dawnEnd)
+	if type(hourFrac) ~= "number" then return 0 end
+	hourFrac = hourFrac % 24
+	if hourFrac >= duskEnd or hourFrac <= dawnStart then return 1 end
+	if hourFrac > duskStart and hourFrac < duskEnd then
+		local t = (hourFrac - duskStart) / (duskEnd - duskStart)
+		return t * t * (3 - 2 * t)
+	end
+
+	if hourFrac > dawnStart and hourFrac < dawnEnd then
+		local t = 1 - (hourFrac - dawnStart) / (dawnEnd - dawnStart)
+		return t * t * (3 - 2 * t)
+	end
+
+	return 0
+end
+
+function DarkMode:IsInDarkZone()
+	if not (C_Map and C_Map.GetBestMapForUnit) then return false end
+	local mapID = C_Map.GetBestMapForUnit("player")
+	for _ = 1, 4 do
+		if mapID == nil then break end
+		if DarkMode:IsDarkZoneMap(mapID) then return true end
+		if not C_Map.GetMapInfo then break end
+		local info = C_Map.GetMapInfo(mapID)
+		mapID = info and info.parentMapID or nil
+	end
+
+	return false
+end
+
+function DarkMode:GetAutoSpellDarknessFactor()
+	local factor = 0
+	if DarkMode:IsEnabled("DARKENSPELLSREALLIFE", true) and date then
+		local now = date("*t")
+		if now and now.hour and now.min then
+			local f = DarkMode:EvalTimeDarkness(now.hour + now.min / 60, 18, 21, 5.5, 8)
+			if f > factor then factor = f end
+		end
+	end
+
+	if factor < 1 and DarkMode:IsEnabled("DARKENSPELLSINGAME", true) and GetGameTime then
+		local gh, gm = GetGameTime()
+		if gh and gm then
+			local f = DarkMode:EvalTimeDarkness(gh + gm / 60, 19, 21.5, 5.5, 7.5)
+			if f > factor then factor = f end
+		end
+	end
+
+	if factor < 1 and DarkMode:IsEnabled("DARKENSPELLSINDOORS", true) and ((IsIndoors and IsIndoors()) or (IsInInstance and IsInInstance())) then factor = 1 end
+	if factor < 1 and DarkMode:IsEnabled("DARKENSPELLSDARKZONES", true) and DarkMode:IsInDarkZone() then factor = 1 end
+
+	return factor
+end
+
+function DarkMode:GetTargetSpellDarkenAlpha()
+	local mode = DarkMode:GetDarkenSpellsMode()
+	if mode == 0 then return 0 end
+	local maxAlpha = DarkMode:GetDarkenSpellsAmount() / 100
+	if mode == 1 then return maxAlpha end
+	return DarkMode:MClamp(maxAlpha * DarkMode:GetAutoSpellDarknessFactor(), 0, 0.75)
+end
+
+local function DMHasVisibleSpellIcon(icon)
+	if not icon or DarkMode:IsForbidden(icon) then return false end
+	if icon.IsShown and not icon:IsShown() then return false end
+	if icon.GetTexture then
+		local ok, tex = pcall(icon.GetTexture, icon)
+		if ok and tex ~= nil then return true end
+	end
+
+	if icon.GetAtlas then
+		local ok, atlas = pcall(icon.GetAtlas, icon)
+		if ok and atlas ~= nil and atlas ~= "" then return true end
+	end
+
+	return false
+end
+
+local function DMSyncSpellDimOverlay(btn)
+	local overlay = dmSpellDim.overlays[btn]
+	if not overlay then return end
+	local icon = dmSpellDim.icons[btn]
+	if dmSpellDim.currentAlpha > 0.001 and icon and DMHasVisibleSpellIcon(icon) then
+		overlay:SetAlpha(dmSpellDim.currentAlpha)
+		overlay:Show()
+	else
+		overlay:Hide()
+	end
+end
+
+local function DMSyncAllSpellDimOverlays()
+	for btn in pairs(dmSpellDim.overlays) do
+		if not DarkMode:IsForbidden(btn) then DMSyncSpellDimOverlay(btn) end
+	end
+end
+
+local function DMEnsureSpellDimOverlay(btn, btnName)
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	local icon = btn.icon or btn.Icon or (btnName and _G[btnName .. "Icon"])
+	if not icon or DarkMode:IsForbidden(icon) then return end
+	dmSpellDim.icons[btn] = icon
+	local overlay = dmSpellDim.overlays[btn]
+	if overlay == nil then
+		local layer, sublevel = "ARTWORK", 1
+		if icon.GetDrawLayer then
+			local iconLayer, iconSub = icon:GetDrawLayer()
+			if iconLayer == "BACKGROUND" or iconLayer == "BORDER" then
+				layer, sublevel = "ARTWORK", 0
+			elseif iconLayer then
+				layer = iconLayer
+				sublevel = math.min((iconSub or 0) + 1, 7)
+			end
+		end
+
+		overlay = btn:CreateTexture(nil, layer, nil, sublevel)
+		overlay:SetAllPoints(icon)
+		if overlay.SetColorTexture then
+			overlay:SetColorTexture(0, 0, 0, 1)
+		else
+			overlay:SetTexture("Interface\\Buttons\\WHITE8X8")
+			overlay:SetVertexColor(0, 0, 0, 1)
+		end
+
+		local mask = btn.IconMask
+		if mask == nil and icon.GetNumMaskTextures and icon.GetMaskTexture and icon:GetNumMaskTextures() > 0 then
+			mask = icon:GetMaskTexture(1)
+		end
+
+		if mask and overlay.AddMaskTexture then overlay:AddMaskTexture(mask) end
+		overlay:Hide()
+		dmSpellDim.overlays[btn] = overlay
+	end
+
+	if dmSpellDim.hookedIcons[icon] == nil then
+		dmSpellDim.hookedIcons[icon] = btn
+		local function OnIconChanged(sel)
+			local owner = dmSpellDim.hookedIcons[sel]
+			if owner then DMSyncSpellDimOverlay(owner) end
+		end
+
+		for _, method in ipairs({"Show", "Hide", "SetTexture", "SetAtlas"}) do
+			if type(icon[method]) == "function" then hooksecurefunc(icon, method, OnIconChanged) end
+		end
+	end
+end
+
+local function DMScanSpellDimButtons()
+	local uiTab = DarkMode:GetUiTable()
+	local abList = uiTab and uiTab["ActionButtons"] or nil
+	if abList then
+		for _, name in pairs(abList) do
+			local maxButtons = (name == "BT4Button" or name == "DominosActionButton") and 200 or 12
+			for x = 1, maxButtons do
+				local btnName = name .. x
+				local btn = _G[btnName]
+				if btn then DMEnsureSpellDimOverlay(btn, btnName) end
+			end
+		end
+	end
+
+	for x = 1, 12 do
+		local btnName = "SpellFlyoutButton" .. x
+		local btn = _G[btnName]
+		if btn then DMEnsureSpellDimOverlay(btn, btnName) end
+	end
+
+	for x = 1, 6 do
+		local btnName = "OverrideActionBarButton" .. x
+		local btn = _G[btnName]
+		if btn then DMEnsureSpellDimOverlay(btn, btnName) end
+	end
+
+	if ExtraActionButton1 then DMEnsureSpellDimOverlay(ExtraActionButton1, "ExtraActionButton1") end
+	if SpellFlyout and not dmSpellDim.flyoutHooked and not DarkMode:IsForbidden(SpellFlyout) then
+		dmSpellDim.flyoutHooked = true
+		SpellFlyout:HookScript("OnShow", function()
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			for x = 1, 12 do
+				local btnName = "SpellFlyoutButton" .. x
+				local btn = _G[btnName]
+				if btn then
+					DMEnsureSpellDimOverlay(btn, btnName)
+					DMSyncSpellDimOverlay(btn)
+				end
+			end
+		end)
+	end
+end
+
+local function DMOnSpellDimUpdate(sel, elapsed)
+	local target = dmSpellDim.targetAlpha
+	local current = dmSpellDim.currentAlpha
+	local step = (elapsed or 0.016) * dmSpellDim.fadeSpeed
+	if math.abs(target - current) <= step then
+		dmSpellDim.currentAlpha = target
+		sel:SetScript("OnUpdate", nil)
+	elseif target > current then
+		dmSpellDim.currentAlpha = current + step
+	else
+		dmSpellDim.currentAlpha = current - step
+	end
+
+	DMSyncAllSpellDimOverlays()
+end
+
+local function DMEnsureSpellDimEvents()
+	if dmSpellDim.eventsFrame == nil then
+		dmSpellDim.eventsFrame = CreateFrame("Frame")
+		dmSpellDim.eventsFrame:SetScript("OnEvent", function(_, event)
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			if event == "PLAYER_ENTERING_WORLD" then
+				DarkMode:UpdateSpellDarkening(true)
+			elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then
+				DarkMode:UpdateSpellDarkening(false)
+			else
+				DMSyncAllSpellDimOverlays()
+			end
+		end)
+	end
+
+	if not dmSpellDim.eventsRegistered then
+		dmSpellDim.eventsRegistered = true
+		for _, ev in ipairs({"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA"}) do
+			pcall(dmSpellDim.eventsFrame.RegisterEvent, dmSpellDim.eventsFrame, ev)
+		end
+	end
+end
+
+function DarkMode:UpdateSpellDarkening(immediate)
+	local mode = DarkMode:GetDarkenSpellsMode()
+	if mode == 0 then
+		dmSpellDim.targetAlpha = 0
+		dmSpellDim.currentAlpha = 0
+		if dmSpellDim.ticker then
+			dmSpellDim.ticker:Cancel()
+			dmSpellDim.ticker = nil
+		end
+
+		if dmSpellDim.eventsFrame then
+			dmSpellDim.eventsFrame:SetScript("OnUpdate", nil)
+			if dmSpellDim.eventsRegistered then
+				dmSpellDim.eventsFrame:UnregisterAllEvents()
+				dmSpellDim.eventsRegistered = false
+			end
+		end
+
+		DMSyncAllSpellDimOverlays()
+		return
+	end
+
+	DMEnsureSpellDimEvents()
+	if mode == 2 then
+		if dmSpellDim.ticker == nil and C_Timer and C_Timer.NewTicker then
+			dmSpellDim.ticker = C_Timer.NewTicker(2, function() DarkMode:UpdateSpellDarkening(false) end)
+		end
+	elseif dmSpellDim.ticker then
+		dmSpellDim.ticker:Cancel()
+		dmSpellDim.ticker = nil
+	end
+
+	local target = DarkMode:GetTargetSpellDarkenAlpha()
+	dmSpellDim.targetAlpha = target
+	if target > 0 or dmSpellDim.currentAlpha > 0 then DMScanSpellDimButtons() end
+	if immediate then
+		dmSpellDim.currentAlpha = target
+		if dmSpellDim.eventsFrame then dmSpellDim.eventsFrame:SetScript("OnUpdate", nil) end
+		DMSyncAllSpellDimOverlays()
+	elseif math.abs(dmSpellDim.currentAlpha - target) > 0.001 then
+		if dmSpellDim.eventsFrame then dmSpellDim.eventsFrame:SetScript("OnUpdate", DMOnSpellDimUpdate) end
+	else
+		dmSpellDim.currentAlpha = target
+		if dmSpellDim.eventsFrame then dmSpellDim.eventsFrame:SetScript("OnUpdate", nil) end
+		DMSyncAllSpellDimOverlays()
+	end
+end
+
 local dmCollapseBorders = setmetatable({}, {__mode = "k"})
 local dmQueueStatusBorders = setmetatable({}, {__mode = "k"})
 local dmBagContainers = {
@@ -689,6 +1137,8 @@ function DarkMode:UpdateColors()
 	end
 	DarkMode:UpdateObjectiveTrackerButton()
 	DarkMode:UpdateQueueStatusButton()
+	DarkMode:UpdateActionBarPageSwitcher()
+	DarkMode:UpdateBuffCollapseButton()
 	DarkMode:SetupUIWidgetContainers()
 	DarkMode:SetupTimerTracker()
 	DarkMode:UpdateDamageMeter()
@@ -1954,6 +2404,8 @@ function DarkMode:UpdateBuffFrameBorders()
 			if btn and not DarkMode:IsForbidden(btn) and not (btn.__MSQ_Mask or btn.__MSQ_Normal or btn.__MSQ_NewNormal) then DarkMode:SyncAuraButtonBorder(btn) end
 		end
 	end
+
+	DarkMode:UpdateBuffCollapseButton()
 end
 
 function DarkMode:ColorAuraButton(btn, keepIconCoords)
@@ -4375,6 +4827,9 @@ function DarkMode:Event(event, ...)
 				DarkMode:ColorNameplates()
 				DarkMode:UpdateBBFCastbarBorders()
 				DarkMode:UpdateObjectiveTrackerButton()
+				DarkMode:UpdateActionBarPageSwitcher()
+				DarkMode:UpdateBuffCollapseButton()
+				DarkMode:UpdateSpellDarkening(true)
 				DarkMode:SetupThreatMeter()
 				DarkMode:SetupImproveAnySkillBars()
 				DarkMode:After(0.05, function()
@@ -4531,11 +4986,16 @@ vigor:SetScript("OnEvent", function(sel, event)
 	if event == "PLAYER_ENTERING_WORLD" then
 		DarkMode:SetupUIWidgetContainers()
 		DarkMode:SetupTimerTracker()
+		DarkMode:UpdateActionBarPageSwitcher()
+		DarkMode:UpdateBuffCollapseButton()
+		DarkMode:UpdateSpellDarkening(true)
 		DarkMode:After(1.1, function()
 			DarkMode:Debug(5, "UpdateVigor 1")
 			DarkMode:UpdateVigor()
 			DarkMode:SetupUIWidgetContainers()
 			DarkMode:SetupTimerTracker()
+			DarkMode:UpdateActionBarPageSwitcher()
+			DarkMode:UpdateBuffCollapseButton()
 		end, "PLAYER_ENTERING_WORLD")
 	elseif event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
 		DarkMode:After(0.26, function()

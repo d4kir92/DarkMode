@@ -50,8 +50,15 @@ function DarkMode:SetCustomColor(name, r, g, b, a)
 	DarkMode:UpdateColors()
 end
 
+local dmBrighterTextures = setmetatable({}, {__mode = "k"})
+function DarkMode:AddBrighterTexture(texture)
+	if texture == nil or DarkMode:IsForbidden(texture) then return end
+	dmBrighterTextures[texture] = true
+end
+
 function DarkMode:GetBrighterColor(r, g, b, a, texture)
 	if r == nil or g == nil or b == nil then return r, g, b, a end
+	if texture and dmBrighterTextures[texture] then return DarkMode:MClamp(r + 0.4, 0, 1), DarkMode:MClamp(g + 0.4, 0, 1), DarkMode:MClamp(b + 0.4, 0, 1), a end
 	local name = DarkMode:GetName(texture)
 	if name and DarkMode:IsBrighterFrame(name) then return DarkMode:MClamp(r + 0.4, 0, 1), DarkMode:MClamp(g + 0.4, 0, 1), DarkMode:MClamp(b + 0.4, 0, 1), a end
 	return r, g, b, a
