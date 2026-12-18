@@ -435,6 +435,7 @@ local function DMBuildElementList()
 		DMAddCheckbox("THINBORDERS", false, function()
 			if DarkMode.UpdateTargetAuraBorders then DarkMode:UpdateTargetAuraBorders() end
 			if DarkMode.UpdateTargetAuraPreview then DarkMode:UpdateTargetAuraPreview() end
+			if DarkMode.UpdateTrufiGCDBorders then DarkMode:UpdateTrufiGCDBorders() end
 			DMEnableSave()
 		end, nil, "LID_THINBORDERS_TOOLTIP")
 	end

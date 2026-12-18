@@ -1143,6 +1143,7 @@ function DarkMode:UpdateColors()
 	DarkMode:SetupTimerTracker()
 	DarkMode:UpdateDamageMeter()
 	DarkMode:SetupImproveAnySkillBars()
+	DarkMode:UpdateTrufiGCDBorders()
 	DarkMode:UpdateBagContainers()
 	DarkMode:UpdateWindowButtons()
 	if GameMenuFrame and GameMenuFrame:IsShown() then DarkMode:UpdateGameMenuButtons(GameMenuFrame) end
@@ -4177,6 +4178,163 @@ function DarkMode:SetupLeatrixDestroyFrame()
 	end, "LeatrixDestroy")
 end
 
+local dmTrufiGCD = {
+	["buttons"] = setmetatable({}, {__mode = "k"}),
+	["scanned"] = false,
+	["labels"] = {
+		["Player"] = true,
+		["Party 1"] = true,
+		["Party 2"] = true,
+		["Party 3"] = true,
+		["Party 4"] = true,
+		["Arena 1"] = true,
+		["Arena 2"] = true,
+		["Arena 3"] = true,
+		["Arena 4"] = true,
+		["Arena 5"] = true,
+		["Target"] = true,
+		["Focus"] = true
+	}
+}
+
+local function IsTrufiGCDMasqueSkinned(btn)
+	return btn.__MSQ_Mask ~= nil or btn.__MSQ_Normal ~= nil or btn.__MSQ_NewNormal ~= nil or btn.__MSQ_Enabled ~= nil
+end
+
+local function GetTrufiGCDIconTexture(btn)
+	if type(btn) ~= "table" or DarkMode:IsForbidden(btn) then return nil end
+	if DarkMode:GetName(btn) ~= nil then return nil end
+	if not btn.IsObjectType or not btn:IsObjectType("Button") or not btn.GetRegions then return nil end
+	if IsTrufiGCDMasqueSkinned(btn) then return nil end
+	local entry = dmTrufiGCD.buttons[btn]
+	local ownBorder = entry and entry.border or nil
+	local icon = nil
+	local hasCancel = false
+	for _, region in ipairs({btn:GetRegions()}) do
+		if region ~= ownBorder and not DarkMode:IsForbidden(region) and region.IsObjectType and region:IsObjectType("Texture") and region.GetDrawLayer then
+			local layer = region:GetDrawLayer()
+			if layer == "BACKGROUND" and icon == nil then
+				icon = region
+			elseif layer == "BORDER" and region.GetTexture then
+				local ok, tex = pcall(region.GetTexture, region)
+				if ok and tex ~= nil and not DarkMode:IsSecret(tex) and (tex == 137007 or (type(tex) == "string" and string.find(string.lower(tex), "ui-raidtargetingicon_7", 1, true) ~= nil)) then
+					hasCancel = true
+				end
+			end
+		end
+	end
+
+	if hasCancel then return icon end
+	return nil
+end
+
+local function IsTrufiGCDQueueFrame(frame)
+	if type(frame) ~= "table" or DarkMode:IsForbidden(frame) then return false end
+	if DarkMode:GetName(frame) ~= nil then return false end
+	if not frame.IsObjectType or not frame:IsObjectType("Frame") or not frame.GetRegions or not frame.GetChildren then return false end
+	local hasLabel = false
+	local hasBackground = false
+	for _, region in ipairs({frame:GetRegions()}) do
+		if not DarkMode:IsForbidden(region) and region.IsObjectType then
+			if region:IsObjectType("FontString") and region.GetText then
+				local ok, text = pcall(region.GetText, region)
+				if ok and type(text) == "string" and not DarkMode:IsSecret(text) and dmTrufiGCD.labels[text] then
+					hasLabel = true
+				end
+			elseif region:IsObjectType("Texture") and region.GetDrawLayer and region:GetDrawLayer() == "BACKGROUND" then
+				hasBackground = true
+			end
+		end
+	end
+
+	return hasLabel and hasBackground
+end
+
+function DarkMode:ScanTrufiGCD()
+	if not DarkMode:IsAddOnLoaded("TrufiGCD") or not UIParent or not UIParent.GetChildren then return false end
+	local foundQueue = false
+	for _, child in ipairs({UIParent:GetChildren()}) do
+		if IsTrufiGCDQueueFrame(child) then
+			local matched = {}
+			for _, btn in ipairs({child:GetChildren()}) do
+				local icon = GetTrufiGCDIconTexture(btn)
+				if icon then
+					matched[#matched + 1] = {["btn"] = btn, ["icon"] = icon}
+				end
+			end
+
+			if #matched > 0 then
+				foundQueue = true
+				for _, item in ipairs(matched) do
+					local entry = dmTrufiGCD.buttons[item.btn]
+					if entry then
+						entry.icon = item.icon
+					else
+						dmTrufiGCD.buttons[item.btn] = {["icon"] = item.icon}
+					end
+				end
+			end
+		end
+	end
+
+	if foundQueue then dmTrufiGCD.scanned = true end
+	return foundQueue
+end
+
+function DarkMode:UpdateTrufiGCDBorders()
+	if not DarkMode:IsAddOnLoaded("TrufiGCD") then return end
+	if not dmTrufiGCD.scanned and next(dmTrufiGCD.buttons) == nil then
+		DarkMode:ScanTrufiGCD()
+		dmTrufiGCD.scanned = true
+	end
+
+	local r, g, b = DarkMode:GetTypeColor("addons")
+	local enabled = r ~= nil and g ~= nil and b ~= nil
+	local thin = DarkMode:IsEnabled("THINBORDERS", false)
+	local texturePath = "Interface\\AddOns\\DarkMode\\media\\" .. (thin and "border_thin" or "defaultbuff2")
+	for btn, entry in pairs(dmTrufiGCD.buttons) do
+		if not DarkMode:IsForbidden(btn) then
+			local icon = entry.icon
+			local masqueSkinned = IsTrufiGCDMasqueSkinned(btn)
+			local show = enabled and not masqueSkinned and icon ~= nil and not DarkMode:IsForbidden(icon)
+			if show and not entry.border then
+				local border = btn:CreateTexture(nil, "OVERLAY", nil, 7)
+				border:SetAllPoints(icon)
+				entry.border = border
+			end
+
+			if entry.border and not DarkMode:IsForbidden(entry.border) then
+				if show then
+					entry.border:SetTexture(texturePath)
+					entry.border:ClearAllPoints()
+					entry.border:SetAllPoints(icon)
+					entry.border:Show()
+					local cr, cg, cb, ca = DarkMode:GetTypeColor("addons", entry.border)
+					DarkMode:SetVertexColor(entry.border, cr, cg, cb, ca, "addons")
+				else
+					entry.border:Hide()
+					DarkMode:SetTextureDesaturation(entry.border, "grayscale", false)
+				end
+			end
+
+			if icon and not DarkMode:IsForbidden(icon) and icon.SetTexCoord and not masqueSkinned then
+				if show and thin then
+					local inset = 0.075
+					icon:SetTexCoord(inset, 1 - inset, inset, 1 - inset)
+				else
+					icon:SetTexCoord(0, 1, 0, 1)
+				end
+			end
+		end
+	end
+end
+
+function DarkMode:SetupTrufiGCD()
+	if not DarkMode:IsAddOnLoaded("TrufiGCD") then return end
+	DarkMode:ScanTrufiGCD()
+	DarkMode:UpdateTrufiGCDBorders()
+end
+
 function DarkMode:SetupMapUtilsSimpleMapFrame()
 	if not WorldMapFrame or not WorldMapFrame.HookScript then return end
 	if not WorldMapFrame.dmMapUtilsSimpleHook then
@@ -4832,6 +4990,7 @@ function DarkMode:Event(event, ...)
 				DarkMode:UpdateSpellDarkening(true)
 				DarkMode:SetupThreatMeter()
 				DarkMode:SetupImproveAnySkillBars()
+				DarkMode:SetupTrufiGCD()
 				DarkMode:After(0.05, function()
 					DarkMode:SearchFrames()
 					DarkMode:SearchForTexts("INIT")
@@ -4910,6 +5069,7 @@ function DarkMode:Event(event, ...)
 		if from == "BetterBlizzPlates" then DarkMode:SetupBBPNameplateHooks() end
 		if from == "Blizzard_GamepadActionBars" then DarkMode:After(0.1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars") end
 		if from == "Leatrix_Plus" then DarkMode:SetupLeatrixDestroyFrame() end
+		if from == "TrufiGCD" then DarkMode:SetupTrufiGCD() end
 		if InspectFrame and not inspectFound then
 			inspectFound = true
 			DarkMode:After(0.1, function()
