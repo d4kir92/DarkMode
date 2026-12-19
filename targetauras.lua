@@ -310,6 +310,8 @@ function TA:SyncIconMask(entry, shouldMask)
 	elseif entry.mask and entry.maskApplied and icon.RemoveMaskTexture and pcall(icon.RemoveMaskTexture, icon, entry.mask) then
 		entry.maskApplied = false
 	end
+
+	if DarkMode.SyncSpellDimOverlay then DarkMode:SyncSpellDimOverlay(button) end
 end
 
 function TA:ApplyBorder(entry)
@@ -584,6 +586,7 @@ function TA:InitButton(host, button, key)
 
 	host.borders[#host.borders + 1] = borderEntry
 	TA:ApplyBorder(borderEntry)
+	if DarkMode.RegisterSpellDimAuraButton then DarkMode:RegisterSpellDimAuraButton(button, true) end
 	local dispel = overlay:CreateTexture(nil, "OVERLAY", nil, 0)
 	dispel:SetTexture("Interface\\Buttons\\UI-Debuff-Overlays")
 	dispel:SetTexCoord(0.296875, 0.5703125, 0, 0.515625)
@@ -843,6 +846,15 @@ function TA:Setup(frame, unit)
 	frame:HookScript("OnHide", function() container:Hide() end)
 	TA:RegisterCVarWatch()
 	Refresh()
+end
+
+function DarkMode:ScanCustomTargetAuraDimButtons()
+	if not DarkMode.RegisterSpellDimAuraButton then return end
+	for _, host in pairs(TA.frames) do
+		for _, entry in ipairs(host.buttons) do
+			DarkMode:RegisterSpellDimAuraButton(entry.button, true)
+		end
+	end
 end
 
 function DarkMode:CanReplaceTargetAuras()

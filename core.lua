@@ -521,7 +521,17 @@ local dmBrighterControls = {
 local dmSpellDim = {
 	["overlays"] = setmetatable({}, {__mode = "k"}),
 	["icons"] = setmetatable({}, {__mode = "k"}),
+	["overlayMasks"] = setmetatable({}, {__mode = "k"}),
+	["alwaysShow"] = setmetatable({}, {__mode = "k"}),
 	["hookedIcons"] = setmetatable({}, {__mode = "k"}),
+	["dimTextures"] = setmetatable({}, {__mode = "k"}),
+	["texBaseColors"] = setmetatable({}, {__mode = "k"}),
+	["hookedDimTex"] = setmetatable({}, {__mode = "k"}),
+	["updatingTex"] = setmetatable({}, {__mode = "k"}),
+	["hookedButtons"] = setmetatable({}, {__mode = "k"}),
+	["hookedFrames"] = setmetatable({}, {__mode = "k"}),
+	["pendingContainers"] = setmetatable({}, {__mode = "k"}),
+	["hookedGlobals"] = {},
 	["flyoutHooked"] = false,
 	["eventsFrame"] = nil,
 	["eventsRegistered"] = false,
@@ -529,6 +539,8 @@ local dmSpellDim = {
 	["currentAlpha"] = 0,
 	["targetAlpha"] = 0,
 	["fadeSpeed"] = 0.6,
+	["bagButtons"] = {"MainMenuBarBackpackButton", "CharacterBag0Slot", "CharacterBag1Slot", "CharacterBag2Slot", "CharacterBag3Slot", "DominosKeyRingButton", "KeyRingButton", "CharacterReagentBag0Slot", "BagBarExpandToggle"},
+	["extraMicroButtons"] = {"CharacterMicroButton", "ProfessionMicroButton", "PlayerSpellsMicroButton", "SpellbookMicroButton", "TalentMicroButton", "AchievementMicroButton", "QuestLogMicroButton", "HousingMicroButton", "GuildMicroButton", "SocialsMicroButton", "WorldMapMicroButton", "PVPMicroButton", "LFDMicroButton", "LFGMicroButton", "CollectionsMicroButton", "EJMicroButton", "StoreMicroButton", "ShopMicroButton", "HelpMicroButton", "MainMenuMicroButton"},
 }
 
 local function DMColorBrighterTexture(tex, typ)
@@ -755,17 +767,143 @@ local function DMHasVisibleSpellIcon(icon)
 
 	if icon.GetAtlas then
 		local ok, atlas = pcall(icon.GetAtlas, icon)
-		if ok and atlas ~= nil and atlas ~= "" then return true end
+		if ok and atlas ~= nil and (DarkMode:IsSecret(atlas) or atlas ~= "") then return true end
 	end
 
 	return false
+end
+
+dmSpellDim.IsManagedTexture = function(tex)
+	for _, tab in pairs(DMTextures) do
+		if tab[tex] then return true end
+	end
+
+	return false
+end
+
+dmSpellDim.SyncOverlayMask = function(btn, icon, overlay)
+	if not overlay or not overlay.AddMaskTexture then return end
+	local wantMask = btn and btn.IconMask or nil
+	if wantMask == nil and icon and icon ~= btn and icon.GetNumMaskTextures and icon.GetMaskTexture then
+		local ok, count = pcall(icon.GetNumMaskTextures, icon)
+		if ok and type(count) == "number" and not DarkMode:IsSecret(count) and count > 0 then
+			local okm, mask = pcall(icon.GetMaskTexture, icon, 1)
+			if okm then wantMask = mask end
+		end
+	end
+
+	local curMask = dmSpellDim.overlayMasks[overlay]
+	if curMask ~= wantMask then
+		if curMask and overlay.RemoveMaskTexture then pcall(overlay.RemoveMaskTexture, overlay, curMask) end
+		if wantMask then pcall(overlay.AddMaskTexture, overlay, wantMask) end
+		dmSpellDim.overlayMasks[overlay] = wantMask
+	end
+end
+
+dmSpellDim.GetOverlayLayer = function(icon, isAura)
+	if icon and icon.GetDrawLayer then
+		local ok, iconLayer, iconSub = pcall(icon.GetDrawLayer, icon)
+		if ok and iconLayer then
+			local sub = type(iconSub) == "number" and not DarkMode:IsSecret(iconSub) and iconSub or 0
+			if isAura then
+				if sub < 7 then return iconLayer, sub + 1 end
+				if iconLayer == "BACKGROUND" then return "BORDER", -8 end
+				if iconLayer == "BORDER" then return "ARTWORK", -8 end
+				if iconLayer == "ARTWORK" then return "OVERLAY", -8 end
+				return "OVERLAY", 7
+			end
+
+			if iconLayer == "BACKGROUND" or iconLayer == "BORDER" then return "ARTWORK", 0 end
+			return iconLayer, math.min(sub + 1, 7)
+		end
+	end
+
+	return "ARTWORK", 1
+end
+
+dmSpellDim.FindAuraIcon = function(btn, btnName)
+	local icon = btn.Icon or btn.icon or (btnName and _G[btnName .. "Icon"])
+	if icon and not DarkMode:IsForbidden(icon) then return icon end
+	if btn.GetRegions then
+		local ok, regions = pcall(function() return {btn:GetRegions()} end)
+		if ok and regions then
+			local dmBorder = btn.dmAuraBorder
+			local dimOverlay = dmSpellDim.overlays[btn]
+			for _, region in ipairs(regions) do
+				if region and not DarkMode:IsForbidden(region) and region ~= dmBorder and region ~= dimOverlay and region.IsObjectType and region:IsObjectType("Texture") and not region:IsObjectType("MaskTexture") then
+					local okL, layer = pcall(region.GetDrawLayer, region)
+					if okL and (layer == "BACKGROUND" or layer == "ARTWORK") then return region end
+				end
+			end
+		end
+	end
+
+	return nil
+end
+
+dmSpellDim.SyncDimTexture = function(tex)
+	if not tex or DarkMode:IsForbidden(tex) then return end
+	if dmSpellDim.IsManagedTexture(tex) then return end
+	local base = dmSpellDim.texBaseColors[tex]
+	if not base then return end
+	local alpha = dmSpellDim.currentAlpha
+	local mul = 1 - alpha
+	dmSpellDim.updatingTex[tex] = true
+	if alpha > 0.001 then
+		pcall(tex.SetVertexColor, tex, base[1] * mul, base[2] * mul, base[3] * mul, base[4])
+	else
+		pcall(tex.SetVertexColor, tex, base[1], base[2], base[3], base[4])
+	end
+
+	dmSpellDim.updatingTex[tex] = nil
+end
+
+dmSpellDim.RegisterDimTexture = function(tex)
+	if not tex or DarkMode:IsForbidden(tex) or not tex.SetVertexColor then return end
+	if tex.IsObjectType and (not tex:IsObjectType("Texture") or tex:IsObjectType("MaskTexture")) then return end
+	if dmSpellDim.IsManagedTexture(tex) then return end
+	if tex.GetDrawLayer then
+		local okL, layer = pcall(tex.GetDrawLayer, tex)
+		if okL and layer == "HIGHLIGHT" then return end
+	end
+
+	if dmSpellDim.texBaseColors[tex] == nil then
+		local br, bg, bb, ba = 1, 1, 1, 1
+		if tex.GetVertexColor then
+			local ok, cr, cg, cb, ca = pcall(tex.GetVertexColor, tex)
+			if ok and cr ~= nil and cg ~= nil and cb ~= nil and not DarkMode:IsSecret(cr) and not DarkMode:IsSecret(cg) and not DarkMode:IsSecret(cb) then
+				br, bg, bb = cr, cg, cb
+				if ca ~= nil and not DarkMode:IsSecret(ca) then ba = ca end
+			end
+		end
+
+		dmSpellDim.texBaseColors[tex] = {br, bg, bb, ba}
+	end
+
+	dmSpellDim.dimTextures[tex] = true
+	if dmSpellDim.hookedDimTex[tex] == nil then
+		dmSpellDim.hookedDimTex[tex] = true
+		hooksecurefunc(tex, "SetVertexColor", function(sel, cr, cg, cb, ca)
+			if DarkMode:IsForbidden(sel) or dmSpellDim.updatingTex[sel] then return end
+			if not dmSpellDim.dimTextures[sel] or dmSpellDim.IsManagedTexture(sel) then return end
+			if cr ~= nil and cg ~= nil and cb ~= nil and not DarkMode:IsSecret(cr) and not DarkMode:IsSecret(cg) and not DarkMode:IsSecret(cb) then
+				local alpha = (ca ~= nil and not DarkMode:IsSecret(ca)) and ca or 1
+				dmSpellDim.texBaseColors[sel] = {cr, cg, cb, alpha}
+			end
+
+			if dmSpellDim.currentAlpha > 0.001 then dmSpellDim.SyncDimTexture(sel) end
+		end)
+	end
+
+	dmSpellDim.SyncDimTexture(tex)
 end
 
 local function DMSyncSpellDimOverlay(btn)
 	local overlay = dmSpellDim.overlays[btn]
 	if not overlay then return end
 	local icon = dmSpellDim.icons[btn]
-	if dmSpellDim.currentAlpha > 0.001 and icon and DMHasVisibleSpellIcon(icon) then
+	if dmSpellDim.currentAlpha > 0.001 and icon and (dmSpellDim.alwaysShow[btn] or DMHasVisibleSpellIcon(icon)) then
+		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
 		overlay:SetAlpha(dmSpellDim.currentAlpha)
 		overlay:Show()
 	else
@@ -773,30 +911,30 @@ local function DMSyncSpellDimOverlay(btn)
 	end
 end
 
+function DarkMode:SyncSpellDimOverlay(btn)
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	DMSyncSpellDimOverlay(btn)
+end
+
 local function DMSyncAllSpellDimOverlays()
 	for btn in pairs(dmSpellDim.overlays) do
 		if not DarkMode:IsForbidden(btn) then DMSyncSpellDimOverlay(btn) end
 	end
+
+	for tex in pairs(dmSpellDim.dimTextures) do
+		if not DarkMode:IsForbidden(tex) then dmSpellDim.SyncDimTexture(tex) end
+	end
 end
 
-local function DMEnsureSpellDimOverlay(btn, btnName)
+local function DMEnsureSpellDimOverlay(btn, btnName, isAura, explicitIcon, alwaysShow)
 	if not btn or DarkMode:IsForbidden(btn) then return end
-	local icon = btn.icon or btn.Icon or (btnName and _G[btnName .. "Icon"])
+	local icon = explicitIcon or btn.icon or btn.Icon or (btnName and _G[btnName .. "Icon"])
 	if not icon or DarkMode:IsForbidden(icon) then return end
 	dmSpellDim.icons[btn] = icon
+	if alwaysShow then dmSpellDim.alwaysShow[btn] = true end
 	local overlay = dmSpellDim.overlays[btn]
 	if overlay == nil then
-		local layer, sublevel = "ARTWORK", 1
-		if icon.GetDrawLayer then
-			local iconLayer, iconSub = icon:GetDrawLayer()
-			if iconLayer == "BACKGROUND" or iconLayer == "BORDER" then
-				layer, sublevel = "ARTWORK", 0
-			elseif iconLayer then
-				layer = iconLayer
-				sublevel = math.min((iconSub or 0) + 1, 7)
-			end
-		end
-
+		local layer, sublevel = dmSpellDim.GetOverlayLayer(icon ~= btn and icon or nil, isAura)
 		overlay = btn:CreateTexture(nil, layer, nil, sublevel)
 		overlay:SetAllPoints(icon)
 		if overlay.SetColorTexture then
@@ -806,17 +944,14 @@ local function DMEnsureSpellDimOverlay(btn, btnName)
 			overlay:SetVertexColor(0, 0, 0, 1)
 		end
 
-		local mask = btn.IconMask
-		if mask == nil and icon.GetNumMaskTextures and icon.GetMaskTexture and icon:GetNumMaskTextures() > 0 then
-			mask = icon:GetMaskTexture(1)
-		end
-
-		if mask and overlay.AddMaskTexture then overlay:AddMaskTexture(mask) end
+		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
 		overlay:Hide()
 		dmSpellDim.overlays[btn] = overlay
+	else
+		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
 	end
 
-	if dmSpellDim.hookedIcons[icon] == nil then
+	if not alwaysShow and icon ~= btn and dmSpellDim.hookedIcons[icon] == nil then
 		dmSpellDim.hookedIcons[icon] = btn
 		local function OnIconChanged(sel)
 			local owner = dmSpellDim.hookedIcons[sel]
@@ -827,6 +962,472 @@ local function DMEnsureSpellDimOverlay(btn, btnName)
 			if type(icon[method]) == "function" then hooksecurefunc(icon, method, OnIconChanged) end
 		end
 	end
+end
+
+dmSpellDim.RegisterMicroButton = function(btn, btnName)
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	btnName = btnName or DarkMode:GetName(btn)
+	local skip = {}
+	if btnName and _G[btnName .. ".DMBorder"] then skip[_G[btnName .. ".DMBorder"]] = true end
+	if btn.GetHighlightTexture then
+		local hl = btn:GetHighlightTexture()
+		if hl then skip[hl] = true end
+	end
+
+	for _, key in ipairs({"FlashBorder", "FlashContent", "NotificationOverlay", "NewFeature"}) do
+		if btn[key] then skip[btn[key]] = true end
+	end
+
+	local function TryDim(tex)
+		if tex and not skip[tex] then dmSpellDim.RegisterDimTexture(tex) end
+	end
+
+	if btn.GetNormalTexture then TryDim(btn:GetNormalTexture()) end
+	if btn.GetPushedTexture then TryDim(btn:GetPushedTexture()) end
+	if btn.GetDisabledTexture then TryDim(btn:GetDisabledTexture()) end
+	for _, key in ipairs({"Background", "PushedBackground", "Portrait", "Icon", "icon", "Texture", "Emblem", "MainMenuBarPerformanceBar"}) do
+		TryDim(btn[key])
+	end
+
+	if btn.GetRegions then
+		for _, region in ipairs({btn:GetRegions()}) do
+			TryDim(region)
+		end
+	end
+
+	if btnName == "CharacterMicroButton" then TryDim(_G["MicroButtonPortrait"]) end
+	if btnName == "MainMenuMicroButton" then TryDim(_G["MainMenuBarPerformanceBar"]) end
+	if btnName == "GuildMicroButton" then
+		local tabard = btn.Tabard or _G["GuildMicroButtonTabard"]
+		if tabard and not DarkMode:IsForbidden(tabard) then
+			for _, key in ipairs({"background", "emblem", "Background", "Emblem"}) do
+				TryDim(tabard[key])
+			end
+
+			if tabard.GetRegions then
+				for _, region in ipairs({tabard:GetRegions()}) do
+					TryDim(region)
+				end
+			end
+		end
+	end
+
+	if dmSpellDim.hookedButtons[btn] == nil then
+		dmSpellDim.hookedButtons[btn] = "micro"
+		local function OnMicroTextureChange(sel)
+			if DarkMode:GetDarkenSpellsMode() ~= 0 then dmSpellDim.RegisterMicroButton(sel) end
+		end
+
+		for _, method in ipairs({"SetNormalAtlas", "SetNormalTexture", "SetPushedAtlas", "SetPushedTexture", "SetDisabledAtlas", "SetDisabledTexture"}) do
+			if type(btn[method]) == "function" then hooksecurefunc(btn, method, OnMicroTextureChange) end
+		end
+	end
+end
+
+dmSpellDim.ScanMicroMenu = function()
+	local seen = {}
+	local function Visit(btn, btnName)
+		if not btn or seen[btn] or DarkMode:IsForbidden(btn) then return end
+		seen[btn] = true
+		dmSpellDim.RegisterMicroButton(btn, btnName)
+	end
+
+	local microButtons = DarkMode:GetMicroMenuButtons()
+	if microButtons then
+		for _, name in pairs(microButtons) do
+			if type(name) == "string" then Visit(_G[name], name) end
+		end
+	end
+
+	for _, name in ipairs(dmSpellDim.extraMicroButtons) do
+		Visit(_G[name], name)
+	end
+
+	for _, holderName in ipairs({"MicroMenu", "ForeverClassicUIMicroGroup"}) do
+		local holder = _G[holderName]
+		if holder and not DarkMode:IsForbidden(holder) and holder.GetChildren then
+			for _, child in ipairs({holder:GetChildren()}) do
+				if child and not DarkMode:IsForbidden(child) and child.IsObjectType and child:IsObjectType("Button") then Visit(child) end
+			end
+		end
+	end
+end
+
+dmSpellDim.RegisterBagButton = function(btn, btnName)
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	btnName = btnName or DarkMode:GetName(btn)
+	local icon = btn.icon or btn.Icon or (btnName and _G[btnName .. "IconTexture"])
+	if icon and not DarkMode:IsForbidden(icon) then
+		dmSpellDim.RegisterDimTexture(icon)
+		return
+	end
+
+	if btn.GetNormalTexture then dmSpellDim.RegisterDimTexture(btn:GetNormalTexture()) end
+	if btn.GetPushedTexture then dmSpellDim.RegisterDimTexture(btn:GetPushedTexture()) end
+	if btn.GetDisabledTexture then dmSpellDim.RegisterDimTexture(btn:GetDisabledTexture()) end
+	if dmSpellDim.hookedButtons[btn] == nil then
+		dmSpellDim.hookedButtons[btn] = "bag"
+		local function OnBagTextureChange(sel)
+			if DarkMode:GetDarkenSpellsMode() ~= 0 then dmSpellDim.RegisterBagButton(sel) end
+		end
+
+		for _, method in ipairs({"SetNormalAtlas", "SetNormalTexture", "SetPushedAtlas", "SetPushedTexture", "SetDisabledAtlas", "SetDisabledTexture"}) do
+			if type(btn[method]) == "function" then hooksecurefunc(btn, method, OnBagTextureChange) end
+		end
+	end
+end
+
+dmSpellDim.ScanBags = function()
+	local seen = {}
+	local function Visit(btn, btnName)
+		if not btn or seen[btn] or DarkMode:IsForbidden(btn) then return end
+		seen[btn] = true
+		dmSpellDim.RegisterBagButton(btn, btnName)
+	end
+
+	for _, name in ipairs(dmSpellDim.bagButtons) do
+		Visit(_G[name], name)
+	end
+
+	for _, holderName in ipairs({"BagsBar", "ForeverClassicUIBagsExtra"}) do
+		local holder = _G[holderName]
+		if holder and not DarkMode:IsForbidden(holder) and holder.GetChildren then
+			for _, child in ipairs({holder:GetChildren()}) do
+				if child and not DarkMode:IsForbidden(child) and child.IsObjectType and child:IsObjectType("Button") then Visit(child) end
+			end
+		end
+	end
+end
+
+dmSpellDim.RegisterAuraButton = function(btn, btnName, forceAlwaysShow)
+	if not btn or DarkMode:IsForbidden(btn) or btn.isAuraAnchor then return end
+	if BuffFrame and btn == BuffFrame.CollapseAndExpandButton then return end
+	local isAuraObj = btn.IsObjectType and btn:IsObjectType("AuraButton") or false
+	local alwaysShow = forceAlwaysShow or isAuraObj
+	local icon = dmSpellDim.FindAuraIcon(btn, btnName)
+	if not icon and alwaysShow then icon = btn end
+	if not icon then return end
+	if isAuraObj then
+		pcall(DMEnsureSpellDimOverlay, btn, btnName, true, icon, alwaysShow)
+	else
+		DMEnsureSpellDimOverlay(btn, btnName, true, icon, alwaysShow)
+	end
+
+	if dmSpellDim.currentAlpha > 0.001 then DMSyncSpellDimOverlay(btn) end
+end
+
+function DarkMode:RegisterSpellDimAuraButton(btn, forceAlwaysShow)
+	if DarkMode:GetDarkenSpellsMode() == 0 then return end
+	dmSpellDim.RegisterAuraButton(btn, nil, forceAlwaysShow)
+end
+
+dmSpellDim.ScanAuraList = function(list)
+	if type(list) ~= "table" then return end
+	for _, btn in pairs(list) do
+		dmSpellDim.RegisterAuraButton(btn)
+	end
+end
+
+dmSpellDim.ScanAuraContainerChildren = function(parent)
+	if not parent or DarkMode:IsForbidden(parent) or not parent.GetChildren then return end
+	local children = {pcall(parent.GetChildren, parent)}
+	if not children[1] then return end
+	for index = 2, #children do
+		local child = children[index]
+		if child and not DarkMode:IsForbidden(child) then
+			if child.IsObjectType and child:IsObjectType("AuraButton") then
+				pcall(dmSpellDim.RegisterAuraButton, child, nil, true)
+			else
+				dmSpellDim.ScanAuraContainerChildren(child)
+			end
+		end
+	end
+end
+
+dmSpellDim.ScanUnitAuraFrame = function(frame)
+	if not frame or DarkMode:IsForbidden(frame) then return end
+	if frame.GetAuraContainer then
+		local ok, container = pcall(frame.GetAuraContainer, frame)
+		if ok and container and not DarkMode:IsForbidden(container) then dmSpellDim.ScanAuraContainerChildren(container) end
+	end
+
+	if frame.auraPools then
+		if type(frame.auraPools.EnumerateActive) == "function" then
+			for btn in frame.auraPools:EnumerateActive() do
+				dmSpellDim.RegisterAuraButton(btn)
+			end
+		elseif type(frame.auraPools.GetPool) == "function" then
+			for _, tpl in ipairs({"TargetBuffFrameTemplate", "TargetDebuffFrameTemplate"}) do
+				local pool = frame.auraPools:GetPool(tpl)
+				if pool and type(pool.EnumerateActive) == "function" then
+					for btn in pool:EnumerateActive() do
+						dmSpellDim.RegisterAuraButton(btn)
+					end
+				end
+			end
+		end
+	end
+
+	if frame.auraPool and type(frame.auraPool.EnumerateActive) == "function" then
+		for btn in frame.auraPool:EnumerateActive() do
+			dmSpellDim.RegisterAuraButton(btn)
+		end
+	end
+
+	if frame.buffFrames then dmSpellDim.ScanAuraList(frame.buffFrames) end
+	if frame.debuffFrames then dmSpellDim.ScanAuraList(frame.debuffFrames) end
+	if dmSpellDim.hookedFrames[frame] == nil then
+		dmSpellDim.hookedFrames[frame] = true
+		local function OnUnitAuras(sel)
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			dmSpellDim.ScanUnitAuraFrame(sel)
+			if sel.GetAuraContainer and C_Timer and C_Timer.After and not dmSpellDim.pendingContainers[sel] then
+				dmSpellDim.pendingContainers[sel] = true
+				C_Timer.After(0, function()
+					dmSpellDim.pendingContainers[sel] = nil
+					if DarkMode:GetDarkenSpellsMode() ~= 0 then dmSpellDim.ScanUnitAuraFrame(sel) end
+				end)
+			end
+		end
+
+		for _, method in ipairs({"UpdateAuras", "UpdateAuraFrames"}) do
+			if type(frame[method]) == "function" then hooksecurefunc(frame, method, OnUnitAuras) end
+		end
+	end
+end
+
+dmSpellDim.ScanClassicPrefix = function(prefix, maxCount)
+	for i = 1, maxCount do
+		local btnName = prefix .. i
+		local btn = _G[btnName]
+		if btn then dmSpellDim.RegisterAuraButton(btn, btnName) end
+	end
+end
+
+dmSpellDim.ScanNameplateAuras = function(plate)
+	if not plate or DarkMode:IsForbidden(plate) then return end
+	local uf = plate.UnitFrame
+	if not uf or DarkMode:IsForbidden(uf) then return end
+	if uf.buffFrames then dmSpellDim.ScanAuraList(uf.buffFrames) end
+	if uf.debuffFrames then dmSpellDim.ScanAuraList(uf.debuffFrames) end
+	local bf = uf.BuffFrame
+	if not bf or DarkMode:IsForbidden(bf) then return end
+	if bf.auraPool and type(bf.auraPool.EnumerateActive) == "function" then
+		for btn in bf.auraPool:EnumerateActive() do
+			dmSpellDim.RegisterAuraButton(btn)
+		end
+	end
+
+	if type(bf.buffList) == "table" then dmSpellDim.ScanAuraList(bf.buffList) end
+	if bf.GetChildren then
+		local children = {pcall(bf.GetChildren, bf)}
+		if children[1] then
+			for i = 2, #children do
+				local child = children[i]
+				if child and not DarkMode:IsForbidden(child) and ((child.IsObjectType and child:IsObjectType("AuraButton")) or child.Icon or child.icon) then dmSpellDim.RegisterAuraButton(child) end
+			end
+		end
+	end
+
+	if dmSpellDim.hookedFrames[bf] == nil and type(bf.UpdateBuffs) == "function" then
+		dmSpellDim.hookedFrames[bf] = true
+		hooksecurefunc(bf, "UpdateBuffs", function()
+			if DarkMode:GetDarkenSpellsMode() ~= 0 then dmSpellDim.ScanNameplateAuras(plate) end
+		end)
+	end
+end
+
+dmSpellDim.ScanCompactFrames = function()
+	for m = 1, 5 do
+		dmSpellDim.ScanUnitAuraFrame(_G["CompactPartyFrameMember" .. m])
+		dmSpellDim.ScanUnitAuraFrame(_G["CompactArenaFrameMember" .. m])
+	end
+
+	for i = 1, 40 do
+		dmSpellDim.ScanUnitAuraFrame(_G["CompactRaidFrame" .. i])
+	end
+
+	for g = 1, 8 do
+		for m = 1, 5 do
+			dmSpellDim.ScanUnitAuraFrame(_G["CompactRaidGroup" .. g .. "Member" .. m])
+		end
+	end
+end
+
+dmSpellDim.ScanPartyFrames = function()
+	if PartyFrame and not DarkMode:IsForbidden(PartyFrame) then
+		for i = 1, 4 do
+			local member = PartyFrame["MemberFrame" .. i]
+			if member then
+				dmSpellDim.ScanUnitAuraFrame(member)
+				if member.PetFrame then dmSpellDim.ScanUnitAuraFrame(member.PetFrame) end
+			end
+		end
+	end
+
+	for i = 1, 4 do
+		dmSpellDim.ScanClassicPrefix("PartyMemberFrame" .. i .. "Debuff", 4)
+		dmSpellDim.ScanClassicPrefix("PartyMemberFrame" .. i .. "PetFrameDebuff", 4)
+	end
+
+	dmSpellDim.ScanClassicPrefix("PartyMemberBuffTooltipBuff", 16)
+	dmSpellDim.ScanClassicPrefix("PartyMemberBuffTooltipDebuff", 8)
+end
+
+dmSpellDim.EnsureGlobalAuraHooks = function()
+	if AuraFrameMixin and type(AuraFrameMixin.Update) == "function" and not dmSpellDim.hookedGlobals["AuraFrameMixin.Update"] then
+		dmSpellDim.hookedGlobals["AuraFrameMixin.Update"] = true
+		hooksecurefunc(AuraFrameMixin, "Update", function(sel)
+			if DarkMode:GetDarkenSpellsMode() ~= 0 and sel and sel.auraFrames then dmSpellDim.ScanAuraList(sel.auraFrames) end
+		end)
+	end
+
+	if type(CompactUnitFrame_UpdateAuras) == "function" and not dmSpellDim.hookedGlobals["CompactUnitFrame_UpdateAuras"] then
+		dmSpellDim.hookedGlobals["CompactUnitFrame_UpdateAuras"] = true
+		hooksecurefunc("CompactUnitFrame_UpdateAuras", function(frame)
+			if DarkMode:GetDarkenSpellsMode() == 0 or not frame or DarkMode:IsForbidden(frame) then return end
+			if frame.buffFrames then dmSpellDim.ScanAuraList(frame.buffFrames) end
+			if frame.debuffFrames then dmSpellDim.ScanAuraList(frame.debuffFrames) end
+		end)
+	end
+
+	if type(_G["BuffFrame_UpdateAllBuffAnchors"]) == "function" and not dmSpellDim.hookedGlobals["BuffFrame_UpdateAllBuffAnchors"] then
+		dmSpellDim.hookedGlobals["BuffFrame_UpdateAllBuffAnchors"] = true
+		hooksecurefunc("BuffFrame_UpdateAllBuffAnchors", function()
+			if DarkMode:GetDarkenSpellsMode() ~= 0 then dmSpellDim.ScanClassicPrefix("BuffButton", 32) end
+		end)
+	end
+
+	if type(_G["DebuffButton_UpdateAnchors"]) == "function" and not dmSpellDim.hookedGlobals["DebuffButton_UpdateAnchors"] then
+		dmSpellDim.hookedGlobals["DebuffButton_UpdateAnchors"] = true
+		hooksecurefunc("DebuffButton_UpdateAnchors", function(buttonName, index)
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			if type(buttonName) == "string" and index then
+				local btnName = buttonName .. index
+				dmSpellDim.RegisterAuraButton(_G[btnName], btnName)
+			else
+				dmSpellDim.ScanClassicPrefix("DebuffButton", 16)
+			end
+		end)
+	end
+
+	if type(_G["BuffFrame_Update"]) == "function" and not dmSpellDim.hookedGlobals["BuffFrame_Update"] then
+		dmSpellDim.hookedGlobals["BuffFrame_Update"] = true
+		hooksecurefunc("BuffFrame_Update", function()
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			dmSpellDim.ScanClassicPrefix("BuffButton", 32)
+			dmSpellDim.ScanClassicPrefix("DebuffButton", 16)
+			dmSpellDim.ScanClassicPrefix("TempEnchant", 3)
+		end)
+	end
+
+	if type(_G["TemporaryEnchantFrame_Update"]) == "function" and not dmSpellDim.hookedGlobals["TemporaryEnchantFrame_Update"] then
+		dmSpellDim.hookedGlobals["TemporaryEnchantFrame_Update"] = true
+		hooksecurefunc("TemporaryEnchantFrame_Update", function()
+			if DarkMode:GetDarkenSpellsMode() ~= 0 then dmSpellDim.ScanClassicPrefix("TempEnchant", 3) end
+		end)
+	end
+
+	if type(_G["TargetFrame_UpdateAuras"]) == "function" and not dmSpellDim.hookedGlobals["TargetFrame_UpdateAuras"] then
+		dmSpellDim.hookedGlobals["TargetFrame_UpdateAuras"] = true
+		hooksecurefunc("TargetFrame_UpdateAuras", function(frame)
+			if DarkMode:GetDarkenSpellsMode() == 0 or not frame or DarkMode:IsForbidden(frame) then return end
+			local name = DarkMode:GetName(frame)
+			if name then
+				dmSpellDim.ScanClassicPrefix(name .. "Buff", 32)
+				dmSpellDim.ScanClassicPrefix(name .. "Debuff", 16)
+			end
+		end)
+	end
+
+	if type(_G["TargetFrame_UpdateBuffAnchor"]) == "function" and not dmSpellDim.hookedGlobals["TargetFrame_UpdateBuffAnchor"] then
+		dmSpellDim.hookedGlobals["TargetFrame_UpdateBuffAnchor"] = true
+		hooksecurefunc("TargetFrame_UpdateBuffAnchor", function(_, button, index)
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			local btnName = type(button) == "string" and index and (button .. index) or nil
+			local btn = btnName and _G[btnName] or button
+			dmSpellDim.RegisterAuraButton(btn, btnName)
+		end)
+	end
+
+	if type(_G["TargetFrame_UpdateDebuffAnchor"]) == "function" and not dmSpellDim.hookedGlobals["TargetFrame_UpdateDebuffAnchor"] then
+		dmSpellDim.hookedGlobals["TargetFrame_UpdateDebuffAnchor"] = true
+		hooksecurefunc("TargetFrame_UpdateDebuffAnchor", function(_, button, index)
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			local btnName = type(button) == "string" and index and (button .. index) or nil
+			local btn = btnName and _G[btnName] or button
+			dmSpellDim.RegisterAuraButton(btn, btnName)
+		end)
+	end
+
+	if type(_G["RefreshDebuffs"]) == "function" and not dmSpellDim.hookedGlobals["RefreshDebuffs"] then
+		dmSpellDim.hookedGlobals["RefreshDebuffs"] = true
+		hooksecurefunc("RefreshDebuffs", function(frame)
+			if DarkMode:GetDarkenSpellsMode() == 0 or not frame or DarkMode:IsForbidden(frame) then return end
+			local name = DarkMode:GetName(frame)
+			if name then
+				dmSpellDim.ScanClassicPrefix(name .. "Debuff", 4)
+				dmSpellDim.ScanClassicPrefix(name .. "Buff", 4)
+			end
+		end)
+	end
+
+	if type(_G["PartyMemberBuffTooltip_Update"]) == "function" and not dmSpellDim.hookedGlobals["PartyMemberBuffTooltip_Update"] then
+		dmSpellDim.hookedGlobals["PartyMemberBuffTooltip_Update"] = true
+		hooksecurefunc("PartyMemberBuffTooltip_Update", function()
+			if DarkMode:GetDarkenSpellsMode() == 0 then return end
+			dmSpellDim.ScanClassicPrefix("PartyMemberBuffTooltipBuff", 16)
+			dmSpellDim.ScanClassicPrefix("PartyMemberBuffTooltipDebuff", 8)
+		end)
+	end
+end
+
+dmSpellDim.ScanAllAuras = function()
+	for _, frameName in ipairs({"BuffFrame", "DebuffFrame", "ExternalDefensivesFrame"}) do
+		local auraFrame = _G[frameName]
+		if auraFrame and not DarkMode:IsForbidden(auraFrame) then
+			if auraFrame.auraFrames then dmSpellDim.ScanAuraList(auraFrame.auraFrames) end
+			if dmSpellDim.hookedFrames[auraFrame] == nil and type(auraFrame.UpdateAuras) == "function" then
+				dmSpellDim.hookedFrames[auraFrame] = true
+				hooksecurefunc(auraFrame, "UpdateAuras", function(sel)
+					if DarkMode:GetDarkenSpellsMode() ~= 0 and sel and sel.auraFrames then dmSpellDim.ScanAuraList(sel.auraFrames) end
+				end)
+			end
+		end
+	end
+
+	dmSpellDim.ScanClassicPrefix("BuffButton", 32)
+	dmSpellDim.ScanClassicPrefix("DebuffButton", 16)
+	dmSpellDim.ScanClassicPrefix("TempEnchant", 3)
+	if DarkMode.ScanCustomTargetAuraDimButtons then DarkMode:ScanCustomTargetAuraDimButtons() end
+	for _, frameName in ipairs({"TargetFrame", "FocusFrame", "TargetFrameToT", "FocusFrameToT", "PetFrame"}) do
+		dmSpellDim.ScanUnitAuraFrame(_G[frameName])
+	end
+
+	for i = 1, 5 do
+		local boss = _G["Boss" .. i .. "TargetFrame"]
+		if boss then dmSpellDim.ScanUnitAuraFrame(boss) end
+		dmSpellDim.ScanClassicPrefix("Boss" .. i .. "TargetFrameBuff", 32)
+		dmSpellDim.ScanClassicPrefix("Boss" .. i .. "TargetFrameDebuff", 16)
+	end
+
+	dmSpellDim.ScanClassicPrefix("TargetFrameBuff", 32)
+	dmSpellDim.ScanClassicPrefix("TargetFrameDebuff", 16)
+	dmSpellDim.ScanClassicPrefix("FocusFrameBuff", 32)
+	dmSpellDim.ScanClassicPrefix("FocusFrameDebuff", 16)
+	dmSpellDim.ScanClassicPrefix("TargetFrameToTDebuff", 4)
+	dmSpellDim.ScanClassicPrefix("FocusFrameToTDebuff", 4)
+	dmSpellDim.ScanClassicPrefix("PetFrameDebuff", 4)
+	dmSpellDim.ScanClassicPrefix("PetFrameBuff", 4)
+	dmSpellDim.ScanPartyFrames()
+	dmSpellDim.ScanCompactFrames()
+	if C_NamePlate and C_NamePlate.GetNamePlates then
+		for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
+			dmSpellDim.ScanNameplateAuras(plate)
+		end
+	end
+
+	dmSpellDim.EnsureGlobalAuraHooks()
 end
 
 local function DMScanSpellDimButtons()
@@ -870,6 +1471,10 @@ local function DMScanSpellDimButtons()
 			end
 		end)
 	end
+
+	dmSpellDim.ScanMicroMenu()
+	dmSpellDim.ScanBags()
+	dmSpellDim.ScanAllAuras()
 end
 
 local function DMOnSpellDimUpdate(sel, elapsed)
@@ -891,12 +1496,31 @@ end
 local function DMEnsureSpellDimEvents()
 	if dmSpellDim.eventsFrame == nil then
 		dmSpellDim.eventsFrame = CreateFrame("Frame")
-		dmSpellDim.eventsFrame:SetScript("OnEvent", function(_, event)
+		dmSpellDim.eventsFrame:SetScript("OnEvent", function(_, event, arg1)
 			if DarkMode:GetDarkenSpellsMode() == 0 then return end
 			if event == "PLAYER_ENTERING_WORLD" then
 				DarkMode:UpdateSpellDarkening(true)
 			elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then
 				DarkMode:UpdateSpellDarkening(false)
+			elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" then
+				dmSpellDim.ScanBags()
+			elseif event == "PLAYER_TARGET_CHANGED" then
+				dmSpellDim.ScanUnitAuraFrame(TargetFrame)
+				dmSpellDim.ScanUnitAuraFrame(TargetFrameToT)
+				dmSpellDim.ScanClassicPrefix("TargetFrameBuff", 32)
+				dmSpellDim.ScanClassicPrefix("TargetFrameDebuff", 16)
+				dmSpellDim.ScanClassicPrefix("TargetFrameToTDebuff", 4)
+			elseif event == "PLAYER_FOCUS_CHANGED" then
+				dmSpellDim.ScanUnitAuraFrame(FocusFrame)
+				dmSpellDim.ScanUnitAuraFrame(FocusFrameToT)
+				dmSpellDim.ScanClassicPrefix("FocusFrameBuff", 32)
+				dmSpellDim.ScanClassicPrefix("FocusFrameDebuff", 16)
+				dmSpellDim.ScanClassicPrefix("FocusFrameToTDebuff", 4)
+			elseif event == "GROUP_ROSTER_UPDATE" then
+				dmSpellDim.ScanPartyFrames()
+				dmSpellDim.ScanCompactFrames()
+			elseif event == "NAME_PLATE_UNIT_ADDED" then
+				if arg1 and C_NamePlate and C_NamePlate.GetNamePlateForUnit then dmSpellDim.ScanNameplateAuras(C_NamePlate.GetNamePlateForUnit(arg1)) end
 			else
 				DMSyncAllSpellDimOverlays()
 			end
@@ -905,7 +1529,7 @@ local function DMEnsureSpellDimEvents()
 
 	if not dmSpellDim.eventsRegistered then
 		dmSpellDim.eventsRegistered = true
-		for _, ev in ipairs({"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA"}) do
+		for _, ev in ipairs({"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE", "NAME_PLATE_UNIT_ADDED"}) do
 			pcall(dmSpellDim.eventsFrame.RegisterEvent, dmSpellDim.eventsFrame, ev)
 		end
 	end
@@ -2471,6 +3095,9 @@ local function SyncAuraIconMask(btn, icon, shouldMask)
 		icon:RemoveMaskTexture(entry.mask)
 		entry.applied = false
 	end
+
+	local dimOverlay = dmSpellDim.overlays[btn]
+	if dimOverlay then dmSpellDim.SyncOverlayMask(btn, icon, dimOverlay) end
 end
 
 local function IsTempEnchantAuraButton(btn)
@@ -5188,7 +5815,13 @@ function DarkMode:Event(event, ...)
 		end
 	elseif event == "ADDON_LOADED" then
 		local from = ...
-		if from == "Blizzard_CompactRaidFrames" then DarkMode:SetupUnitFrameBuffBorders() end
+		if from == "Blizzard_CompactRaidFrames" then
+			DarkMode:SetupUnitFrameBuffBorders()
+			if DarkMode:GetDarkenSpellsMode() ~= 0 then
+				dmSpellDim.EnsureGlobalAuraHooks()
+				dmSpellDim.ScanCompactFrames()
+			end
+		end
 		if from == "Blizzard_CooldownViewer" then DarkMode:SetupCooldownViewerBars() end
 		if from == "Blizzard_UIWidgets" then DarkMode:SetupUIWidgetContainers() end
 		if from == "Blizzard_DamageMeter" then DarkMode:SetupDamageMeter() end
