@@ -19,7 +19,7 @@ function DarkMode:IsForbidden(obj)
 	local kind = type(obj)
 	if kind ~= "table" and kind ~= "userdata" then return false end
 	local ok, forbidden = pcall(DMCallIsForbidden, obj)
-	if not ok then return true end
+	if not ok or DarkMode:IsSecret(forbidden) then return true end
 	return forbidden == true
 end
 
@@ -786,10 +786,10 @@ dmSpellDim.IsManagedTexture = function(tex)
 end
 
 dmSpellDim.SyncOverlayMask = function(btn, icon, overlay)
-	if not overlay or not overlay.AddMaskTexture then return end
-	local wantMask = btn and btn.IconMask or nil
+	if not overlay or DarkMode:IsForbidden(overlay) or not overlay.AddMaskTexture then return end
+	local wantMask = btn and not DarkMode:IsForbidden(btn) and btn.IconMask or nil
 	if wantMask ~= nil and (DarkMode:IsSecret(wantMask) or DarkMode:IsForbidden(wantMask)) then wantMask = nil end
-	if wantMask == nil and icon and icon ~= btn and icon.GetNumMaskTextures and icon.GetMaskTexture then
+	if wantMask == nil and icon and icon ~= btn and not DarkMode:IsForbidden(icon) and icon.GetNumMaskTextures and icon.GetMaskTexture then
 		local ok, count = pcall(icon.GetNumMaskTextures, icon)
 		if ok and type(count) == "number" and not DarkMode:IsSecret(count) and count > 0 then
 			local okm, mask = pcall(icon.GetMaskTexture, icon, 1)
@@ -799,14 +799,14 @@ dmSpellDim.SyncOverlayMask = function(btn, icon, overlay)
 
 	local curMask = dmSpellDim.overlayMasks[overlay]
 	if curMask ~= wantMask then
-		if curMask and overlay.RemoveMaskTexture then pcall(overlay.RemoveMaskTexture, overlay, curMask) end
+		if curMask and not DarkMode:IsForbidden(curMask) and overlay.RemoveMaskTexture then pcall(overlay.RemoveMaskTexture, overlay, curMask) end
 		if wantMask then pcall(overlay.AddMaskTexture, overlay, wantMask) end
 		dmSpellDim.overlayMasks[overlay] = wantMask
 	end
 end
 
 dmSpellDim.GetOverlayLayer = function(icon, isAura)
-	if icon and icon.GetDrawLayer then
+	if icon and not DarkMode:IsForbidden(icon) and icon.GetDrawLayer then
 		local ok, iconLayer, iconSub = pcall(icon.GetDrawLayer, icon)
 		if ok and iconLayer ~= nil and not DarkMode:IsSecret(iconLayer) and type(iconLayer) == "string" then
 			local sub = (iconSub ~= nil and not DarkMode:IsSecret(iconSub) and type(iconSub) == "number") and iconSub or 0
@@ -904,15 +904,16 @@ dmSpellDim.RegisterDimTexture = function(tex)
 end
 
 local function DMSyncSpellDimOverlay(btn)
+	if not btn or DarkMode:IsForbidden(btn) then return end
 	local overlay = dmSpellDim.overlays[btn]
-	if not overlay then return end
+	if not overlay or DarkMode:IsForbidden(overlay) then return end
 	local icon = dmSpellDim.icons[btn]
-	if dmSpellDim.currentAlpha > 0.001 and icon and (dmSpellDim.alwaysShow[btn] or DMHasVisibleSpellIcon(icon)) then
+	if dmSpellDim.currentAlpha > 0.001 and icon and not DarkMode:IsForbidden(icon) and (dmSpellDim.alwaysShow[btn] or DMHasVisibleSpellIcon(icon)) then
 		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
-		overlay:SetAlpha(dmSpellDim.currentAlpha)
-		overlay:Show()
+		pcall(overlay.SetAlpha, overlay, dmSpellDim.currentAlpha)
+		pcall(overlay.Show, overlay)
 	else
-		overlay:Hide()
+		pcall(overlay.Hide, overlay)
 	end
 end
 
@@ -941,19 +942,21 @@ local function DMEnsureSpellDimOverlay(btn, btnName, isAura, explicitIcon, alway
 	if overlay == nil then
 		if not btn.CreateTexture then return end
 		local layer, sublevel = dmSpellDim.GetOverlayLayer(icon ~= btn and icon or nil, isAura)
-		overlay = btn:CreateTexture(nil, layer, nil, sublevel)
-		overlay:SetAllPoints(icon)
+		local okCreate, created = pcall(btn.CreateTexture, btn, nil, layer, nil, sublevel)
+		if not okCreate or not created or DarkMode:IsForbidden(created) then return end
+		overlay = created
+		pcall(overlay.SetAllPoints, overlay, icon)
 		if overlay.SetColorTexture then
-			overlay:SetColorTexture(0, 0, 0, 1)
+			pcall(overlay.SetColorTexture, overlay, 0, 0, 0, 1)
 		else
-			overlay:SetTexture("Interface\\Buttons\\WHITE8X8")
-			overlay:SetVertexColor(0, 0, 0, 1)
+			pcall(overlay.SetTexture, overlay, "Interface\\Buttons\\WHITE8X8")
+			pcall(overlay.SetVertexColor, overlay, 0, 0, 0, 1)
 		end
 
 		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
-		overlay:Hide()
+		pcall(overlay.Hide, overlay)
 		dmSpellDim.overlays[btn] = overlay
-	else
+	elseif not DarkMode:IsForbidden(overlay) then
 		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
 	end
 
@@ -961,7 +964,7 @@ local function DMEnsureSpellDimOverlay(btn, btnName, isAura, explicitIcon, alway
 		dmSpellDim.hookedIcons[icon] = btn
 		local function OnIconChanged(sel)
 			local owner = dmSpellDim.hookedIcons[sel]
-			if owner then DMSyncSpellDimOverlay(owner) end
+			if owner and not DarkMode:IsForbidden(owner) then DMSyncSpellDimOverlay(owner) end
 		end
 
 		for _, method in ipairs({"Show", "Hide", "SetTexture", "SetAtlas"}) do
@@ -1284,7 +1287,7 @@ dmSpellDim.EnsureGlobalAuraHooks = function()
 	if AuraFrameMixin and type(AuraFrameMixin.Update) == "function" and not dmSpellDim.hookedGlobals["AuraFrameMixin.Update"] then
 		dmSpellDim.hookedGlobals["AuraFrameMixin.Update"] = true
 		hooksecurefunc(AuraFrameMixin, "Update", function(sel)
-			if DarkMode:GetDarkenSpellsMode() ~= 0 and sel and sel.auraFrames then dmSpellDim.ScanAuraList(sel.auraFrames) end
+			if DarkMode:GetDarkenSpellsMode() ~= 0 and sel and not DarkMode:IsForbidden(sel) and sel.auraFrames then dmSpellDim.ScanAuraList(sel.auraFrames) end
 		end)
 	end
 
@@ -1396,7 +1399,7 @@ dmSpellDim.ScanAllAuras = function()
 			if dmSpellDim.hookedFrames[auraFrame] == nil and type(auraFrame.UpdateAuras) == "function" then
 				dmSpellDim.hookedFrames[auraFrame] = true
 				hooksecurefunc(auraFrame, "UpdateAuras", function(sel)
-					if DarkMode:GetDarkenSpellsMode() ~= 0 and sel and sel.auraFrames then dmSpellDim.ScanAuraList(sel.auraFrames) end
+					if DarkMode:GetDarkenSpellsMode() ~= 0 and sel and not DarkMode:IsForbidden(sel) and sel.auraFrames then dmSpellDim.ScanAuraList(sel.auraFrames) end
 				end)
 			end
 		end
