@@ -19,10 +19,10 @@ local USER_ICON = "Interface\\Icons\\INV_Misc_Note_01"
 local DEV_ICON = 132115
 
 local PAL = {
-    bg = { 0.07, 0.08, 0.11, 0.96 },
+    bg = { 0.07, 0.08, 0.11, 1.0 },
     header = { 0.10, 0.11, 0.15, 1.0 },
     footer = { 0.09, 0.10, 0.14, 1.0 },
-    inset = { 0.05, 0.06, 0.08, 0.96 },
+    inset = { 0.05, 0.06, 0.08, 1.0 },
     border = { 0.22, 0.25, 0.31, 0.95 },
     divider = { 0.18, 0.21, 0.27, 0.9 },
     rowOdd = { 0.08, 0.09, 0.12, 0.85 },
@@ -300,12 +300,17 @@ local function CreateModernWindow(width, height, strata, iconTex, titleText, acc
     frame:SetSize(width, height)
     frame:SetPoint("CENTER", UIParent, "CENTER", 0, 30)
     frame:SetFrameStrata(strata or "HIGH")
+    if frame.SetToplevel then frame:SetToplevel(true) end
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     frame:SetMovable(true)
     frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", frame.StartMoving)
+    frame:SetScript("OnDragStart", function(sel)
+        sel:Raise()
+        sel:StartMoving()
+    end)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+    frame:SetScript("OnShow", function(sel) sel:Raise() end)
 
     local bg = frame:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(frame)
