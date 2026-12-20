@@ -759,7 +759,11 @@ end
 
 local function DMHasVisibleSpellIcon(icon)
 	if not icon or DarkMode:IsForbidden(icon) then return false end
-	if icon.IsShown and not icon:IsShown() then return false end
+	if icon.IsShown then
+		local ok, shown = pcall(icon.IsShown, icon)
+		if ok and not DarkMode:IsSecret(shown) and not shown then return false end
+	end
+
 	if icon.GetTexture then
 		local ok, tex = pcall(icon.GetTexture, icon)
 		if ok and tex ~= nil then return true end
@@ -784,11 +788,12 @@ end
 dmSpellDim.SyncOverlayMask = function(btn, icon, overlay)
 	if not overlay or not overlay.AddMaskTexture then return end
 	local wantMask = btn and btn.IconMask or nil
+	if wantMask ~= nil and (DarkMode:IsSecret(wantMask) or DarkMode:IsForbidden(wantMask)) then wantMask = nil end
 	if wantMask == nil and icon and icon ~= btn and icon.GetNumMaskTextures and icon.GetMaskTexture then
 		local ok, count = pcall(icon.GetNumMaskTextures, icon)
 		if ok and type(count) == "number" and not DarkMode:IsSecret(count) and count > 0 then
 			local okm, mask = pcall(icon.GetMaskTexture, icon, 1)
-			if okm then wantMask = mask end
+			if okm and mask ~= nil and not DarkMode:IsSecret(mask) and not DarkMode:IsForbidden(mask) then wantMask = mask end
 		end
 	end
 
@@ -803,8 +808,8 @@ end
 dmSpellDim.GetOverlayLayer = function(icon, isAura)
 	if icon and icon.GetDrawLayer then
 		local ok, iconLayer, iconSub = pcall(icon.GetDrawLayer, icon)
-		if ok and iconLayer then
-			local sub = type(iconSub) == "number" and not DarkMode:IsSecret(iconSub) and iconSub or 0
+		if ok and iconLayer ~= nil and not DarkMode:IsSecret(iconLayer) and type(iconLayer) == "string" then
+			local sub = (iconSub ~= nil and not DarkMode:IsSecret(iconSub) and type(iconSub) == "number") and iconSub or 0
 			if isAura then
 				if sub < 7 then return iconLayer, sub + 1 end
 				if iconLayer == "BACKGROUND" then return "BORDER", -8 end
@@ -832,7 +837,7 @@ dmSpellDim.FindAuraIcon = function(btn, btnName)
 			for _, region in ipairs(regions) do
 				if region and not DarkMode:IsForbidden(region) and region ~= dmBorder and region ~= dimOverlay and region.IsObjectType and region:IsObjectType("Texture") and not region:IsObjectType("MaskTexture") then
 					local okL, layer = pcall(region.GetDrawLayer, region)
-					if okL and (layer == "BACKGROUND" or layer == "ARTWORK") then return region end
+					if okL and layer ~= nil and not DarkMode:IsSecret(layer) and (layer == "BACKGROUND" or layer == "ARTWORK") then return region end
 				end
 			end
 		end
@@ -864,7 +869,7 @@ dmSpellDim.RegisterDimTexture = function(tex)
 	if dmSpellDim.IsManagedTexture(tex) then return end
 	if tex.GetDrawLayer then
 		local okL, layer = pcall(tex.GetDrawLayer, tex)
-		if okL and layer == "HIGHLIGHT" then return end
+		if okL and layer ~= nil and not DarkMode:IsSecret(layer) and layer == "HIGHLIGHT" then return end
 	end
 
 	if dmSpellDim.texBaseColors[tex] == nil then
@@ -934,6 +939,7 @@ local function DMEnsureSpellDimOverlay(btn, btnName, isAura, explicitIcon, alway
 	if alwaysShow then dmSpellDim.alwaysShow[btn] = true end
 	local overlay = dmSpellDim.overlays[btn]
 	if overlay == nil then
+		if not btn.CreateTexture then return end
 		local layer, sublevel = dmSpellDim.GetOverlayLayer(icon ~= btn and icon or nil, isAura)
 		overlay = btn:CreateTexture(nil, layer, nil, sublevel)
 		overlay:SetAllPoints(icon)
