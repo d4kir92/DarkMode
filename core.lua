@@ -11,7 +11,24 @@ function DarkMode:Debug(num, msg, ...)
 end
 
 local function DMCallIsForbidden(obj)
-	return obj.IsForbidden and obj:IsForbidden()
+	if type(obj.IsForbidden) == "function" then
+		local forbidden = obj:IsForbidden()
+		if DarkMode:IsSecret(forbidden) or forbidden == true then return true end
+	end
+
+	if type(obj.IsObjectType) == "function" then
+		local res = obj:IsObjectType("Frame")
+		if DarkMode:IsSecret(res) then return true end
+	end
+
+	return false
+end
+
+local function DMIsObjectType(obj, objType)
+	if not obj or type(obj.IsObjectType) ~= "function" then return false end
+	local ok, res = pcall(obj.IsObjectType, obj, objType)
+	if not ok or DarkMode:IsSecret(res) then return false end
+	return res == true
 end
 
 function DarkMode:IsForbidden(obj)
@@ -533,6 +550,7 @@ local dmSpellDim = {
 	["pendingContainers"] = setmetatable({}, {__mode = "k"}),
 	["hookedGlobals"] = {},
 	["flyoutHooked"] = false,
+	["pendingAfterCombat"] = false,
 	["eventsFrame"] = nil,
 	["eventsRegistered"] = false,
 	["ticker"] = nil,
@@ -835,7 +853,7 @@ dmSpellDim.FindAuraIcon = function(btn, btnName)
 			local dmBorder = btn.dmAuraBorder
 			local dimOverlay = dmSpellDim.overlays[btn]
 			for _, region in ipairs(regions) do
-				if region and not DarkMode:IsForbidden(region) and region ~= dmBorder and region ~= dimOverlay and region.IsObjectType and region:IsObjectType("Texture") and not region:IsObjectType("MaskTexture") then
+				if region and not DarkMode:IsForbidden(region) and region ~= dmBorder and region ~= dimOverlay and DMIsObjectType(region, "Texture") and not DMIsObjectType(region, "MaskTexture") then
 					local okL, layer = pcall(region.GetDrawLayer, region)
 					if okL and layer ~= nil and not DarkMode:IsSecret(layer) and (layer == "BACKGROUND" or layer == "ARTWORK") then return region end
 				end
@@ -865,7 +883,7 @@ end
 
 dmSpellDim.RegisterDimTexture = function(tex)
 	if not tex or DarkMode:IsForbidden(tex) or not tex.SetVertexColor then return end
-	if tex.IsObjectType and (not tex:IsObjectType("Texture") or tex:IsObjectType("MaskTexture")) then return end
+	if type(tex.IsObjectType) == "function" and (not DMIsObjectType(tex, "Texture") or DMIsObjectType(tex, "MaskTexture")) then return end
 	if dmSpellDim.IsManagedTexture(tex) then return end
 	if tex.GetDrawLayer then
 		local okL, layer = pcall(tex.GetDrawLayer, tex)
@@ -904,27 +922,39 @@ dmSpellDim.RegisterDimTexture = function(tex)
 end
 
 local function DMSyncSpellDimOverlay(btn)
-	if not btn or DarkMode:IsForbidden(btn) then return end
+	if not btn then return end
+	if DarkMode:IsForbidden(btn) then
+		if InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
+		return
+	end
+
 	local overlay = dmSpellDim.overlays[btn]
-	if not overlay or DarkMode:IsForbidden(overlay) then return end
+	if not overlay then return end
+	if DarkMode:IsForbidden(overlay) then
+		if InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
+		return
+	end
+
 	local icon = dmSpellDim.icons[btn]
 	if dmSpellDim.currentAlpha > 0.001 and icon and not DarkMode:IsForbidden(icon) and (dmSpellDim.alwaysShow[btn] or DMHasVisibleSpellIcon(icon)) then
 		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
-		pcall(overlay.SetAlpha, overlay, dmSpellDim.currentAlpha)
-		pcall(overlay.Show, overlay)
+		local okA = pcall(overlay.SetAlpha, overlay, dmSpellDim.currentAlpha)
+		local okS = pcall(overlay.Show, overlay)
+		if (not okA or not okS) and InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
 	else
-		pcall(overlay.Hide, overlay)
+		local okH = pcall(overlay.Hide, overlay)
+		if not okH and InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
 	end
 end
 
 function DarkMode:SyncSpellDimOverlay(btn)
-	if not btn or DarkMode:IsForbidden(btn) then return end
+	if not btn then return end
 	DMSyncSpellDimOverlay(btn)
 end
 
 local function DMSyncAllSpellDimOverlays()
 	for btn in pairs(dmSpellDim.overlays) do
-		if not DarkMode:IsForbidden(btn) then DMSyncSpellDimOverlay(btn) end
+		DMSyncSpellDimOverlay(btn)
 	end
 
 	for tex in pairs(dmSpellDim.dimTextures) do
@@ -1056,7 +1086,7 @@ dmSpellDim.ScanMicroMenu = function()
 		local holder = _G[holderName]
 		if holder and not DarkMode:IsForbidden(holder) and holder.GetChildren then
 			for _, child in ipairs({holder:GetChildren()}) do
-				if child and not DarkMode:IsForbidden(child) and child.IsObjectType and child:IsObjectType("Button") then Visit(child) end
+				if child and not DarkMode:IsForbidden(child) and DMIsObjectType(child, "Button") then Visit(child) end
 			end
 		end
 	end
@@ -1102,21 +1132,27 @@ dmSpellDim.ScanBags = function()
 		local holder = _G[holderName]
 		if holder and not DarkMode:IsForbidden(holder) and holder.GetChildren then
 			for _, child in ipairs({holder:GetChildren()}) do
-				if child and not DarkMode:IsForbidden(child) and child.IsObjectType and child:IsObjectType("Button") then Visit(child) end
+				if child and not DarkMode:IsForbidden(child) and DMIsObjectType(child, "Button") then Visit(child) end
 			end
 		end
 	end
 end
 
 dmSpellDim.RegisterAuraButton = function(btn, btnName, forceAlwaysShow)
-	if not btn or DarkMode:IsForbidden(btn) or btn.isAuraAnchor then return end
+	if not btn then return end
+	if DarkMode:IsForbidden(btn) then
+		if InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
+		return
+	end
+
+	if btn.isAuraAnchor then return end
 	if BuffFrame and btn == BuffFrame.CollapseAndExpandButton then return end
-	local isAuraObj = btn.IsObjectType and btn:IsObjectType("AuraButton") or false
+	local isAuraObj = DMIsObjectType(btn, "AuraButton")
 	local alwaysShow = forceAlwaysShow or isAuraObj
 	local icon = dmSpellDim.FindAuraIcon(btn, btnName)
 	if not icon and alwaysShow then icon = btn end
 	if not icon then return end
-	if isAuraObj then
+	if isAuraObj or forceAlwaysShow then
 		pcall(DMEnsureSpellDimOverlay, btn, btnName, true, icon, alwaysShow)
 	else
 		DMEnsureSpellDimOverlay(btn, btnName, true, icon, alwaysShow)
@@ -1144,7 +1180,7 @@ dmSpellDim.ScanAuraContainerChildren = function(parent)
 	for index = 2, #children do
 		local child = children[index]
 		if child and not DarkMode:IsForbidden(child) then
-			if child.IsObjectType and child:IsObjectType("AuraButton") then
+			if DMIsObjectType(child, "AuraButton") then
 				pcall(dmSpellDim.RegisterAuraButton, child, nil, true)
 			else
 				dmSpellDim.ScanAuraContainerChildren(child)
@@ -1233,7 +1269,7 @@ dmSpellDim.ScanNameplateAuras = function(plate)
 		if children[1] then
 			for i = 2, #children do
 				local child = children[i]
-				if child and not DarkMode:IsForbidden(child) and ((child.IsObjectType and child:IsObjectType("AuraButton")) or child.Icon or child.icon) then dmSpellDim.RegisterAuraButton(child) end
+				if child and not DarkMode:IsForbidden(child) and (DMIsObjectType(child, "AuraButton") or child.Icon or child.icon) then dmSpellDim.RegisterAuraButton(child) end
 			end
 		end
 	end
@@ -1502,10 +1538,30 @@ local function DMOnSpellDimUpdate(sel, elapsed)
 	DMSyncAllSpellDimOverlays()
 end
 
+dmSpellDim.OnCombatEnd = function()
+	if not dmSpellDim.pendingAfterCombat then return end
+	dmSpellDim.pendingAfterCombat = false
+	if DarkMode:GetDarkenSpellsMode() == 0 then
+		DMSyncAllSpellDimOverlays()
+		if not dmSpellDim.pendingAfterCombat and dmSpellDim.eventsRegistered and dmSpellDim.eventsFrame then
+			dmSpellDim.eventsFrame:UnregisterAllEvents()
+			dmSpellDim.eventsRegistered = false
+		end
+	else
+		DMScanSpellDimButtons()
+		DMSyncAllSpellDimOverlays()
+	end
+end
+
 local function DMEnsureSpellDimEvents()
 	if dmSpellDim.eventsFrame == nil then
 		dmSpellDim.eventsFrame = CreateFrame("Frame")
 		dmSpellDim.eventsFrame:SetScript("OnEvent", function(_, event, arg1)
+			if event == "PLAYER_REGEN_ENABLED" then
+				dmSpellDim.OnCombatEnd()
+				return
+			end
+
 			if DarkMode:GetDarkenSpellsMode() == 0 then return end
 			if event == "PLAYER_ENTERING_WORLD" then
 				DarkMode:UpdateSpellDarkening(true)
@@ -1538,7 +1594,7 @@ local function DMEnsureSpellDimEvents()
 
 	if not dmSpellDim.eventsRegistered then
 		dmSpellDim.eventsRegistered = true
-		for _, ev in ipairs({"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE", "NAME_PLATE_UNIT_ADDED"}) do
+		for _, ev in ipairs({"ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "PET_BAR_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE", "NAME_PLATE_UNIT_ADDED", "PLAYER_REGEN_ENABLED"}) do
 			pcall(dmSpellDim.eventsFrame.RegisterEvent, dmSpellDim.eventsFrame, ev)
 		end
 	end
@@ -1562,7 +1618,13 @@ function DarkMode:UpdateSpellDarkening(immediate)
 			end
 		end
 
+		dmSpellDim.pendingAfterCombat = false
 		DMSyncAllSpellDimOverlays()
+		if dmSpellDim.pendingAfterCombat and dmSpellDim.eventsFrame then
+			pcall(dmSpellDim.eventsFrame.RegisterEvent, dmSpellDim.eventsFrame, "PLAYER_REGEN_ENABLED")
+			dmSpellDim.eventsRegistered = true
+		end
+
 		return
 	end
 
@@ -3196,7 +3258,7 @@ function DarkMode:ColorTargetAuraChildren(parent)
 	for index = 2, #children do
 		local child = children[index]
 		if not DarkMode:IsForbidden(child) then
-			if child:IsObjectType("AuraButton") then
+			if DMIsObjectType(child, "AuraButton") then
 				pcall(DarkMode.ColorAuraButton, DarkMode, child, true)
 			else
 				DarkMode:ColorTargetAuraChildren(child)
