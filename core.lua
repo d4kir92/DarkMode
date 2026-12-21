@@ -70,11 +70,17 @@ end
 function DarkMode:IsValidTexture(obj)
 	if obj == nil then return false end
 	if DarkMode:IsForbidden(obj) then return false end
-	if obj.GetTexture and obj:GetTexture() ~= nil then return true end
-	if obj.GetTextureFilePath and obj:GetTextureFilePath() ~= nil then return true end
+	if obj.GetTexture then
+		local ok, tex = pcall(obj.GetTexture, obj)
+		if ok and tex ~= nil then return true end
+	end
+	if obj.GetTextureFilePath then
+		local ok, path = pcall(obj.GetTextureFilePath, obj)
+		if ok and path ~= nil then return true end
+	end
 	if obj.GetAtlas then
 		local ok, atlas = pcall(obj.GetAtlas, obj)
-		if ok and atlas ~= nil and atlas ~= "" and not DarkMode:IsSecret(atlas) then return true end
+		if ok and atlas ~= nil and (DarkMode:IsSecret(atlas) or atlas ~= "") then return true end
 	end
 	if type(obj) == "userdata" then return true end
 	return false
@@ -168,15 +174,19 @@ function DarkMode:UpdateColor(texture, typ, from, skipIgnore)
 	end
 
 	local textureId = nil
+	local hasTexture = false
 	if texture.GetTexture ~= nil then
 		local ok, id = pcall(texture.GetTexture, texture)
-		if ok and not DarkMode:IsSecret(id) then textureId = id end
+		if ok and id ~= nil then
+			hasTexture = true
+			if not DarkMode:IsSecret(id) then textureId = id end
+		end
 	end
 
 	local hasAtlas = false
 	if texture.GetAtlas ~= nil then
 		local ok, atlas = pcall(texture.GetAtlas, texture)
-		if ok and atlas ~= nil and atlas ~= "" and not DarkMode:IsSecret(atlas) then hasAtlas = true end
+		if ok and atlas ~= nil and (DarkMode:IsSecret(atlas) or atlas ~= "") then hasAtlas = true end
 	end
 
 	local blockTable = DarkMode:GetTextureBlockTable()
@@ -184,7 +194,7 @@ function DarkMode:UpdateColor(texture, typ, from, skipIgnore)
 	local alpha = texture:GetAlpha()
 	local readableAlpha = not DarkMode:IsSecret(alpha)
 	if readableAlpha and alpha == 0 then return false end
-	if textureId == nil and not hasAtlas and texture.SetColorTexture then
+	if not hasTexture and not hasAtlas and texture.SetColorTexture then
 		if DarkMode:IsColorType(typ) then
 			local r, g, b, a = DarkMode:GetTypeColor(typ, texture)
 			if r ~= nil and g ~= nil and b ~= nil then
@@ -195,7 +205,7 @@ function DarkMode:UpdateColor(texture, typ, from, skipIgnore)
 			DarkMode:INFO("[UpdateColor] #1 Missing type", typ)
 		end
 		return true
-	elseif (textureId ~= nil or hasAtlas) and texture.SetVertexColor then
+	elseif (hasTexture or hasAtlas) and texture.SetVertexColor then
 		if texture.SetText then return false end
 		if texture.dm_setup_texture == nil then
 			texture.dm_setup_texture = true
@@ -3374,11 +3384,11 @@ local function HasUIWidgetTexture(tex)
 	if not tex or DarkMode:IsForbidden(tex) then return false end
 	if tex.GetTexture then
 		local ok, id = pcall(tex.GetTexture, tex)
-		if ok and id ~= nil and id ~= 0 and not DarkMode:IsSecret(id) then return true end
+		if ok and id ~= nil and (DarkMode:IsSecret(id) or id ~= 0) then return true end
 	end
 	if tex.GetAtlas then
 		local ok, atlas = pcall(tex.GetAtlas, tex)
-		if ok and atlas ~= nil and atlas ~= "" and not DarkMode:IsSecret(atlas) then return true end
+		if ok and atlas ~= nil and (DarkMode:IsSecret(atlas) or atlas ~= "") then return true end
 	end
 	return false
 end
@@ -5958,18 +5968,18 @@ end
 function DarkMode:UpdateVigor()
 	if UIWidgetPowerBarContainerFrame == nil then return end
 	DarkMode:ForeachChildren(UIWidgetPowerBarContainerFrame, function(child)
-		if child.DecorLeft and child.DecorLeft.GetAtlas then
-			local atlas = child.DecorLeft:GetAtlas()
-			if atlas and string.find(atlas, "vigor", 1, true) then
+		if child.DecorLeft and not DarkMode:IsForbidden(child.DecorLeft) and child.DecorLeft.GetAtlas then
+			local ok, atlas = pcall(child.DecorLeft.GetAtlas, child.DecorLeft)
+			if ok and not DarkMode:IsSecret(atlas) and type(atlas) == "string" and string.find(atlas, "vigor", 1, true) then
 				DarkMode:UpdateColor(child.DecorLeft, "ui")
 				DarkMode:UpdateColor(child.DecorRight, "ui")
 			end
 		end
 
 		DarkMode:ForeachChildren(child, function(cchild)
-			if cchild.Frame and cchild.Frame.GetAtlas then
-				local atlas = cchild.Frame:GetAtlas()
-				if atlas and string.find(atlas, "vigor", 1, true) then DarkMode:UpdateColor(cchild.Frame, "ui") end
+			if cchild.Frame and not DarkMode:IsForbidden(cchild.Frame) and cchild.Frame.GetAtlas then
+				local ok, atlas = pcall(cchild.Frame.GetAtlas, cchild.Frame)
+				if ok and not DarkMode:IsSecret(atlas) and type(atlas) == "string" and string.find(atlas, "vigor", 1, true) then DarkMode:UpdateColor(cchild.Frame, "ui") end
 			end
 		end, "UpdateVigor 2")
 	end, "UpdateVigor 1")
