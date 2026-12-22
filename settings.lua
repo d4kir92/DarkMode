@@ -399,12 +399,6 @@ local function DMBuildFooter()
 
 		DMUpdateShowErrors()
 	end)
-
-	dmSettings.DMDiscord = CreateFrame("EditBox", "DMSettingsDiscord", footer, "InputBoxTemplate")
-	dmSettings.DMDiscord:SetText("discord.gg/AYB3qR5hQm")
-	dmSettings.DMDiscord:SetSize(160, 24)
-	dmSettings.DMDiscord:SetPoint("RIGHT", footer, "RIGHT", 0, 0)
-	dmSettings.DMDiscord:SetAutoFocus(false)
 end
 
 local function DMAddCategory(key, label)
