@@ -869,8 +869,14 @@ function DarkMode:InitDMSettings()
 
 	DarkMode:BuildDMSettings()
 	if DarkMode:IsEnabled("SETTINGS", false) then
-		dmSettings:Show()
-	else
+		if InCombatLockdown() and dmSettings:IsProtected() then
+			DarkMode:SafeExec(dmSettings, function()
+				if DarkMode:IsEnabled("SETTINGS", false) then dmSettings:Show() end
+			end, "DMSettings:InitShow")
+		else
+			dmSettings:Show()
+		end
+	elseif not (InCombatLockdown() and dmSettings:IsProtected()) then
 		dmSettings:Hide()
 	end
 
@@ -904,8 +910,18 @@ function DarkMode:BuildDMSettings()
 	DMBuildElementList()
 	local dbp1, _, dbp3, dbp4, dbp5 = DarkMode:GetElePoint("DMSettings")
 	if dbp1 and dbp3 then
-		dmSettings:ClearAllPoints()
-		dmSettings:SetPoint(dbp1, UIParent, dbp3, dbp4, dbp5)
+		if InCombatLockdown() and dmSettings:IsProtected() then
+			DarkMode:SafeExec(dmSettings, function()
+				local an, _, re, px, py = DarkMode:GetElePoint("DMSettings")
+				if an and re then
+					dmSettings:ClearAllPoints()
+					dmSettings:SetPoint(an, UIParent, re, px, py)
+				end
+			end, "DMSettings:InitPoint")
+		else
+			dmSettings:ClearAllPoints()
+			dmSettings:SetPoint(dbp1, UIParent, dbp3, dbp4, dbp5)
+		end
 	end
 
 	DMUpdateShowErrors()

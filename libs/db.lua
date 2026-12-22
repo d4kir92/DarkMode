@@ -140,15 +140,27 @@ function DarkMode:GetElePoint(key)
 end
 
 function DarkMode:SetElePoint(key, p1, p2, p3, p4, p5)
-	DarkMode:GetTab("SetElePoint")["ELES"]["POINTS"][key]["AN"] = p1
-	DarkMode:GetTab("SetElePoint")["ELES"]["POINTS"][key]["PA"] = p2
-	DarkMode:GetTab("SetElePoint")["ELES"]["POINTS"][key]["RE"] = p3
-	DarkMode:GetTab("SetElePoint")["ELES"]["POINTS"][key]["PX"] = p4
-	DarkMode:GetTab("SetElePoint")["ELES"]["POINTS"][key]["PY"] = p5
+	local points = DarkMode:GetTab("SetElePoint")["ELES"]["POINTS"]
+	points[key] = points[key] or {}
+	points[key]["AN"] = p1
+	points[key]["PA"] = p2
+	points[key]["RE"] = p3
+	points[key]["PX"] = p4
+	points[key]["PY"] = p5
 	local frame = _G[key]
-	if frame then
-		frame:ClearAllPoints()
-		frame:SetPoint(p1, UIParent, p3, p4, p5)
+	if frame and p1 and p3 then
+		if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then
+			DarkMode:SafeExec(frame, function()
+				local an, _, re, px, py = DarkMode:GetElePoint(key)
+				if an and re then
+					frame:ClearAllPoints()
+					frame:SetPoint(an, UIParent, re, px, py)
+				end
+			end, "SetElePoint:" .. tostring(key))
+		else
+			frame:ClearAllPoints()
+			frame:SetPoint(p1, UIParent, p3, p4, p5)
+		end
 	end
 end
 
