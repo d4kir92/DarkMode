@@ -1722,6 +1722,14 @@ end
 
 local dmCollapseBorders = setmetatable({}, {__mode = "k"})
 local dmQueueStatusBorders = setmetatable({}, {__mode = "k"})
+local dmGameMenuBorders = {
+	["buttons"] = setmetatable({}, {__mode = "k"}),
+	["slices"] = {
+		{"left", 0 / 128, 28 / 128, 0, 1},
+		{"middle", 52 / 128, 76 / 128, 0, 1},
+		{"right", 100 / 128, 128 / 128, 0, 1},
+	},
+}
 local dmBagContainers = {
 	["containers"] = setmetatable({}, {__mode = "k"}),
 	["hookedButtons"] = setmetatable({}, {__mode = "k"}),
@@ -1830,25 +1838,51 @@ function DarkMode:UpdateQueueStatusButton(btn)
 end
 
 function DarkMode:UpdateGameMenuButtons(menu)
+	if not menu or DarkMode:IsForbidden(menu) then return end
 	local r, g, b, a = DarkMode:GetTypeColor("frames")
 	local enabled = r ~= nil and g ~= nil and b ~= nil
 	local buttonR, buttonG, buttonB, buttonA = DarkMode:GetTypeColor("btns")
+	local slices = dmGameMenuBorders.slices
 	DarkMode:ForeachChildren(menu, function(button)
-		if not button:IsObjectType("Button") then return end
+		if DarkMode:IsForbidden(button) or not DMIsObjectType(button, "Button") then return end
 		local textures = {button.Left, button.Middle, button.Center, button.Right, button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture()}
 		DarkMode:UpdateButtonSurfaceColors(textures, buttonR, buttonG, buttonB, buttonA)
 
-		if enabled and not button.DMBorder then
-			local border = button:CreateTexture(nil, "OVERLAY", nil, 7)
-			border:SetTexture("Interface\\AddOns\\DarkMode\\GameMenuButtonBorder.blp")
-			border:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
-			border:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
-			button.DMBorder = border
+		local entry = dmGameMenuBorders.buttons[button]
+		if enabled and not entry and button.CreateTexture then
+			entry = {}
+			for i = 1, #slices do
+				local slice = slices[i]
+				local tex = button:CreateTexture(nil, "OVERLAY", nil, 7)
+				tex:SetTexture("Interface\\AddOns\\DarkMode\\GameMenuButtonBorder.blp")
+				tex:SetTexCoord(slice[2], slice[3], slice[4], slice[5])
+				if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
+				entry[slice[1]] = tex
+			end
+
+			entry.left:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
+			entry.left:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 2, 2)
+			entry.right:SetPoint("TOPRIGHT", button, "TOPRIGHT", -2, -2)
+			entry.right:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 2)
+			entry.middle:SetPoint("TOPLEFT", entry.left, "TOPRIGHT", 0, 0)
+			entry.middle:SetPoint("BOTTOMRIGHT", entry.right, "BOTTOMLEFT", 0, 0)
+			dmGameMenuBorders.buttons[button] = entry
 		end
 
-		if button.DMBorder then
-			button.DMBorder:SetShown(enabled)
-			if enabled then button.DMBorder:SetVertexColor(r, g, b, a) end
+		if entry then
+			local w, h = button:GetSize()
+			if DarkMode:IsSecret(w) or type(w) ~= "number" or w <= 0 then w = 200 end
+			if DarkMode:IsSecret(h) or type(h) ~= "number" or h <= 0 then h = 36 end
+			local innerW = math.max(w - 4, 8)
+			local innerH = math.max(h - 4, 8)
+			local capW = math.min(innerH * (28 / 64), innerW * 0.45)
+			entry.left:SetWidth(capW)
+			entry.right:SetWidth(capW)
+			for i = 1, #slices do
+				local tex = entry[slices[i][1]]
+				tex:SetShown(enabled)
+				if enabled then tex:SetVertexColor(r, g, b, a) end
+			end
 		end
 	end)
 end
