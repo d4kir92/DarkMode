@@ -491,7 +491,7 @@ end
 
 function DarkMode:FindTexts(frame, name, iter)
 	iter = iter or 0
-	if frame == nil or DarkMode:IsForbidden(frame) then return end
+	if frame == nil or DarkMode:IsForbidden(frame) or DMIsObjectType(frame, "Cooldown") then return end
 	if frame.SetTextColor then
 		DarkMode:UpdateText(frame, name, 1)
 		return
@@ -507,7 +507,7 @@ function DarkMode:FindTexts(frame, name, iter)
 
 	if frame.GetChildren then
 		DarkMode:ForeachChildren(frame, function(child)
-			if DarkMode:IsForbidden(child) then return end
+			if DarkMode:IsForbidden(child) or DMIsObjectType(child, "Cooldown") then return end
 			if child.SetTextColor then DarkMode:UpdateText(child, name, 3) end
 			if type(child) == "table" then DarkMode:FindTexts(child, name, iter + 1) end
 		end, "FindTexts")
