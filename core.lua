@@ -447,63 +447,70 @@ local function RGBToHexC(r, g, b)
 end
 
 local function RemoveColorCodes(text)
+	if text == nil or DarkMode:IsSecret(text) or type(text) ~= "string" then return nil end
 	return text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+end
+
+local function DMApplyTextHook(sel)
+	if DarkMode:IsForbidden(sel) or sel.dm_settextcolor then return end
+	sel.dm_settextcolor = true
+	local r, g, b, a = DarkMode:GetTypeColor("frames")
+	if r ~= nil and g ~= nil and b ~= nil then
+		if a == nil then a = 1 end
+		local cr, cg, cb, ca = DarkMode:GetTextColor(r, g, b, a)
+		if cr ~= nil and cg ~= nil and cb ~= nil then
+			sel:SetTextColor(cr, cg, cb, ca)
+			if sel.GetText and sel.SetText then
+				local okText, curText = pcall(sel.GetText, sel)
+				local stripped = okText and RemoveColorCodes(curText) or nil
+				if stripped ~= nil then sel:SetText(RGBToHexC(cr, cg, cb) .. stripped) end
+			end
+		end
+	end
+
+	sel.dm_settextcolor = false
 end
 
 local DMFS = {}
 function DarkMode:UpdateText(text, name, layer)
-	if text and text.SetTextColor then
-		if text.dm_setup_text == nil then
-			text.dm_setup_text = true
-			hooksecurefunc(text, "SetTextColor", function(sel, olr, olg, olb, ola)
-				if sel.dm_settextcolor then return end
-				sel.dm_settextcolor = true
-				local r, g, b, a = DarkMode:GetTypeColor("frames")
-				if r ~= nil and g ~= nil and b ~= nil then
-					if a == nil then a = 1 end
-					local cr, cg, cb, ca = DarkMode:GetTextColor(r, g, b, a)
-					if cr ~= nil and cg ~= nil and cb ~= nil then
-						sel:SetTextColor(cr, cg, cb, ca)
-						if sel:GetText() then sel:SetText(RGBToHexC(cr, cg, cb) .. RemoveColorCodes(sel:GetText())) end
-					end
-				end
-
-				sel.dm_settextcolor = false
-			end)
-		end
-
-		local r, g, b, a = DarkMode:GetTypeColor("frames")
-		if r ~= nil and g ~= nil and b ~= nil then
-			if a == nil then a = 1 end
-			text:SetTextColor(DarkMode:GetTextColor(r, g, b, a))
-		end
-
-		DMFS[text] = true
-		return true
+	if not text or DarkMode:IsForbidden(text) or not text.SetTextColor then return false end
+	if text.dm_setup_text == nil then
+		text.dm_setup_text = true
+		hooksecurefunc(text, "SetTextColor", DMApplyTextHook)
 	end
-	return false
+
+	local r, g, b, a = DarkMode:GetTypeColor("frames")
+	if r ~= nil and g ~= nil and b ~= nil then
+		if a == nil then a = 1 end
+		text:SetTextColor(DarkMode:GetTextColor(r, g, b, a))
+	end
+
+	DMFS[text] = true
+	return true
 end
 
 function DarkMode:FindTexts(frame, name, iter)
 	iter = iter or 0
-	if frame ~= nil then
-		if frame.SetTextColor then
-			DarkMode:UpdateText(frame, name, 1)
-		else
-			if frame.GetRegions then
-				DarkMode:ForeachRegions(frame, function(region, x)
-					if region.SetTextColor then DarkMode:UpdateText(region, name, 2) end
-					if type(region) == "table" then DarkMode:FindTexts(region, name) end
-				end, "FindTexts")
-			end
+	if frame == nil or DarkMode:IsForbidden(frame) then return end
+	if frame.SetTextColor then
+		DarkMode:UpdateText(frame, name, 1)
+		return
+	end
 
-			if frame.GetChildren then
-				DarkMode:ForeachChildren(frame, function(child)
-					if child.SetTextColor then DarkMode:UpdateText(child, name, 3) end
-					if type(child) == "table" then DarkMode:FindTexts(child, name, iter + 1) end
-				end, "FindTexts")
-			end
-		end
+	if frame.GetRegions then
+		DarkMode:ForeachRegions(frame, function(region)
+			if DarkMode:IsForbidden(region) then return end
+			if region.SetTextColor then DarkMode:UpdateText(region, name, 2) end
+			if type(region) == "table" then DarkMode:FindTexts(region, name) end
+		end, "FindTexts")
+	end
+
+	if frame.GetChildren then
+		DarkMode:ForeachChildren(frame, function(child)
+			if DarkMode:IsForbidden(child) then return end
+			if child.SetTextColor then DarkMode:UpdateText(child, name, 3) end
+			if type(child) == "table" then DarkMode:FindTexts(child, name, iter + 1) end
+		end, "FindTexts")
 	end
 end
 
