@@ -626,6 +626,14 @@ local DMFrames = {
 	["Trade"] = {
 		"TradeFrame",
 		"TradeFrame.RecipientOverlay",
+		"TradePlayerItemsInset",
+		"TradeRecipientItemsInset",
+		"TradePlayerEnchantInset",
+		"TradeRecipientEnchantInset",
+		"TradePlayerInputMoneyInset",
+		"TradeRecipientMoneyInset",
+		"TradeRecipientMoneyBg",
+		"TradePlayerInputMoneyBg",
 	},
 	["Loot"] = {
 		"LootFrame",

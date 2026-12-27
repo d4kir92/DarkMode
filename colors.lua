@@ -51,16 +51,31 @@ function DarkMode:SetCustomColor(name, r, g, b, a)
 end
 
 local dmBrighterTextures = setmetatable({}, {__mode = "k"})
+local dmBrighterCache = setmetatable({}, {__mode = "k"})
 function DarkMode:AddBrighterTexture(texture)
 	if texture == nil or DarkMode:IsForbidden(texture) then return end
 	dmBrighterTextures[texture] = true
+	dmBrighterCache[texture] = true
 end
 
 function DarkMode:GetBrighterColor(r, g, b, a, texture)
 	if r == nil or g == nil or b == nil then return r, g, b, a end
-	if texture and dmBrighterTextures[texture] then return DarkMode:MClamp(r + 0.4, 0, 1), DarkMode:MClamp(g + 0.4, 0, 1), DarkMode:MClamp(b + 0.4, 0, 1), a end
-	local name = DarkMode:GetName(texture)
-	if name and DarkMode:IsBrighterFrame(name) then return DarkMode:MClamp(r + 0.4, 0, 1), DarkMode:MClamp(g + 0.4, 0, 1), DarkMode:MClamp(b + 0.4, 0, 1), a end
+	if texture then
+		local brighter = dmBrighterCache[texture]
+		if brighter == nil then
+			if dmBrighterTextures[texture] then
+				brighter = true
+			else
+				local name = DarkMode:GetName(texture)
+				brighter = name ~= nil and DarkMode:IsBrighterFrame(name) or false
+			end
+
+			dmBrighterCache[texture] = brighter
+		end
+
+		if brighter then return DarkMode:MClamp(r + 0.4, 0, 1), DarkMode:MClamp(g + 0.4, 0, 1), DarkMode:MClamp(b + 0.4, 0, 1), a end
+	end
+
 	return r, g, b, a
 end
 
@@ -115,8 +130,8 @@ end
 
 local dmDesaturation = setmetatable({}, {__mode = "k"})
 
-function DarkMode:SetTextureDesaturation(texture, source, enabled)
-	if not texture.SetDesaturated or not texture.IsDesaturated or DarkMode:IsForbidden(texture) then return end
+function DarkMode:SetTextureDesaturation(texture, source, enabled, skipForbidden)
+	if not texture.SetDesaturated or not texture.IsDesaturated or (not skipForbidden and DarkMode:IsForbidden(texture)) then return end
 	local state = dmDesaturation[texture]
 	if not state then
 		if not enabled then return end
@@ -143,7 +158,7 @@ function DarkMode:UpdateGrayscale(enabled)
 	DarkMode:UpdateColors()
 end
 
-function DarkMode:GetTypeColor(typ, texture)
+function DarkMode:GetTypeColor(typ, texture, skipForbidden)
 	local questBackground = typ == "questbackground"
 	if questBackground and DarkMode:DMGV("COLORMODEQUESTBACKGROUND", 0) == 0 then typ = "frames" end
 	local colorType = DMColorTypes[typ]
@@ -167,12 +182,12 @@ function DarkMode:GetTypeColor(typ, texture)
 	end
 
 	if questBackground and not cache["colored"] then
-		if texture then DarkMode:SetTextureDesaturation(texture, "grayscale", false) end
+		if texture then DarkMode:SetTextureDesaturation(texture, "grayscale", false, skipForbidden) end
 		if texture and texture.dmQuestBackgroundColor then return unpack(texture.dmQuestBackgroundColor) end
 		return 1, 1, 1, 1
 	end
 
-	if cache["colored"] and cache["desaturate"] and texture then DarkMode:SetTextureDesaturation(texture, "grayscale", true) end
+	if cache["colored"] and cache["desaturate"] and texture then DarkMode:SetTextureDesaturation(texture, "grayscale", true, skipForbidden) end
 	return DarkMode:GetBrighterColor(cache["r"], cache["g"], cache["b"], cache["a"], texture)
 end
 

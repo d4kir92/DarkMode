@@ -10,15 +10,16 @@ function DarkMode:Debug(num, msg, ...)
 	if debug > 0 and debug == num or debug == 11 then DarkMode:DEB("[" .. debug .. "]", msg, ...) end
 end
 
+local dmIsSecretValue = type(_G["issecretvalue"]) == "function" and _G["issecretvalue"] or nil
 local function DMCallIsForbidden(obj)
 	if type(obj.IsForbidden) == "function" then
 		local forbidden = obj:IsForbidden()
-		if DarkMode:IsSecret(forbidden) or forbidden == true then return true end
+		if (dmIsSecretValue and dmIsSecretValue(forbidden)) or forbidden == true then return true end
 	end
 
 	if type(obj.IsObjectType) == "function" then
 		local res = obj:IsObjectType("Frame")
-		if DarkMode:IsSecret(res) then return true end
+		if dmIsSecretValue and dmIsSecretValue(res) then return true end
 	end
 
 	return false
@@ -27,7 +28,7 @@ end
 local function DMIsObjectType(obj, objType)
 	if not obj or type(obj.IsObjectType) ~= "function" then return false end
 	local ok, res = pcall(obj.IsObjectType, obj, objType)
-	if not ok or DarkMode:IsSecret(res) then return false end
+	if not ok or (dmIsSecretValue and dmIsSecretValue(res)) then return false end
 	return res == true
 end
 
@@ -36,17 +37,17 @@ function DarkMode:IsForbidden(obj)
 	local kind = type(obj)
 	if kind ~= "table" and kind ~= "userdata" then return false end
 	local ok, forbidden = pcall(DMCallIsForbidden, obj)
-	if not ok or DarkMode:IsSecret(forbidden) then return true end
+	if not ok or (dmIsSecretValue and dmIsSecretValue(forbidden)) then return true end
 	return forbidden == true
 end
 
-function DarkMode:SetVertexColor(texture, r, g, b, a, from)
+function DarkMode:SetVertexColor(texture, r, g, b, a, from, skipForbidden)
 	if not texture then
 		DarkMode:MSG("Texture invalid", texture, from)
 		return false
 	end
 
-	if DarkMode:IsForbidden(texture) then return false end
+	if not skipForbidden and DarkMode:IsForbidden(texture) then return false end
 	if r and g and b then
 		local bbfHooked = texture.bbfHooked
 		local bbfChanging = texture.changing
@@ -210,16 +211,19 @@ function DarkMode:UpdateColor(texture, typ, from, skipIgnore)
 		if texture.dm_setup_texture == nil then
 			texture.dm_setup_texture = true
 			hooksecurefunc(texture, "SetVertexColor", function(sel, olr, olg, olb, ola)
+				if type(sel) == "table" and rawget(sel, "dm_setvertexcolor") then return end
 				if DarkMode:IsForbidden(sel) then return end
-				if sel.dm_setvertexcolor then return end
-				sel.dm_setvertexcolor = true
 				local hookTyp = sel.dmLockType or typ
-				if DarkMode:IsColorType(hookTyp) then
-					local r, g, b, a = DarkMode:GetTypeColor(hookTyp, sel)
-					if not DarkMode:IsSecret(ola) and ola and ola < 1 then a = ola end
-					DarkMode:SetVertexColor(sel, r, g, b, a, hookTyp)
-				else
+				if not DarkMode:IsColorType(hookTyp) then
 					DarkMode:INFO("[UpdateColor] #2 Missing type", typ)
+					return
+				end
+
+				sel.dm_setvertexcolor = true
+				local r, g, b, a = DarkMode:GetTypeColor(hookTyp, sel, true)
+				if r ~= nil and g ~= nil and b ~= nil then
+					if ola ~= nil and not (dmIsSecretValue and dmIsSecretValue(ola)) and ola < 1 then a = ola end
+					DarkMode:SetVertexColor(sel, r, g, b, a, hookTyp, true)
 				end
 
 				sel.dm_setvertexcolor = false
@@ -554,8 +558,12 @@ local dmBrighterControls = {
 }
 local dmSpellDim = {
 	["overlays"] = setmetatable({}, {__mode = "k"}),
+	["actionButtons"] = setmetatable({}, {__mode = "k"}),
 	["icons"] = setmetatable({}, {__mode = "k"}),
 	["overlayMasks"] = setmetatable({}, {__mode = "k"}),
+	["maskChecked"] = setmetatable({}, {__mode = "k"}),
+	["overlayShown"] = setmetatable({}, {__mode = "k"}),
+	["overlayAlpha"] = setmetatable({}, {__mode = "k"}),
 	["alwaysShow"] = setmetatable({}, {__mode = "k"}),
 	["hookedIcons"] = setmetatable({}, {__mode = "k"}),
 	["dimTextures"] = setmetatable({}, {__mode = "k"}),
@@ -568,6 +576,7 @@ local dmSpellDim = {
 	["hookedGlobals"] = {},
 	["flyoutHooked"] = false,
 	["pendingAfterCombat"] = false,
+	["actionSyncPending"] = false,
 	["eventsFrame"] = nil,
 	["eventsRegistered"] = false,
 	["ticker"] = nil,
@@ -792,11 +801,11 @@ function DarkMode:GetTargetSpellDarkenAlpha()
 	return DarkMode:MClamp(maxAlpha * DarkMode:GetAutoSpellDarknessFactor(), 0, 0.75)
 end
 
-local function DMHasVisibleSpellIcon(icon)
-	if not icon or DarkMode:IsForbidden(icon) then return false end
+local function DMHasVisibleSpellIcon(icon, skipForbidden)
+	if not icon or (not skipForbidden and DarkMode:IsForbidden(icon)) then return false end
 	if icon.IsShown then
 		local ok, shown = pcall(icon.IsShown, icon)
-		if ok and not DarkMode:IsSecret(shown) and not shown then return false end
+		if ok and not (dmIsSecretValue and dmIsSecretValue(shown)) and not shown then return false end
 	end
 
 	if icon.GetTexture then
@@ -806,7 +815,7 @@ local function DMHasVisibleSpellIcon(icon)
 
 	if icon.GetAtlas then
 		local ok, atlas = pcall(icon.GetAtlas, icon)
-		if ok and atlas ~= nil and (DarkMode:IsSecret(atlas) or atlas ~= "") then return true end
+		if ok and atlas ~= nil and ((dmIsSecretValue and dmIsSecretValue(atlas)) or atlas ~= "") then return true end
 	end
 
 	return false
@@ -820,15 +829,15 @@ dmSpellDim.IsManagedTexture = function(tex)
 	return false
 end
 
-dmSpellDim.SyncOverlayMask = function(btn, icon, overlay)
-	if not overlay or DarkMode:IsForbidden(overlay) or not overlay.AddMaskTexture then return end
-	local wantMask = btn and not DarkMode:IsForbidden(btn) and btn.IconMask or nil
-	if wantMask ~= nil and (DarkMode:IsSecret(wantMask) or DarkMode:IsForbidden(wantMask)) then wantMask = nil end
-	if wantMask == nil and icon and icon ~= btn and not DarkMode:IsForbidden(icon) and icon.GetNumMaskTextures and icon.GetMaskTexture then
+dmSpellDim.SyncOverlayMask = function(btn, icon, overlay, skipForbidden)
+	if not overlay or (not skipForbidden and DarkMode:IsForbidden(overlay)) or not overlay.AddMaskTexture then return end
+	local wantMask = btn and (skipForbidden or not DarkMode:IsForbidden(btn)) and btn.IconMask or nil
+	if wantMask ~= nil and ((dmIsSecretValue and dmIsSecretValue(wantMask)) or DarkMode:IsForbidden(wantMask)) then wantMask = nil end
+	if wantMask == nil and icon and icon ~= btn and (skipForbidden or not DarkMode:IsForbidden(icon)) and icon.GetNumMaskTextures and icon.GetMaskTexture then
 		local ok, count = pcall(icon.GetNumMaskTextures, icon)
-		if ok and type(count) == "number" and not DarkMode:IsSecret(count) and count > 0 then
+		if ok and type(count) == "number" and not (dmIsSecretValue and dmIsSecretValue(count)) and count > 0 then
 			local okm, mask = pcall(icon.GetMaskTexture, icon, 1)
-			if okm and mask ~= nil and not DarkMode:IsSecret(mask) and not DarkMode:IsForbidden(mask) then wantMask = mask end
+			if okm and mask ~= nil and not (dmIsSecretValue and dmIsSecretValue(mask)) and not DarkMode:IsForbidden(mask) then wantMask = mask end
 		end
 	end
 
@@ -838,6 +847,8 @@ dmSpellDim.SyncOverlayMask = function(btn, icon, overlay)
 		if wantMask then pcall(overlay.AddMaskTexture, overlay, wantMask) end
 		dmSpellDim.overlayMasks[overlay] = wantMask
 	end
+
+	dmSpellDim.maskChecked[overlay] = true
 end
 
 dmSpellDim.GetOverlayLayer = function(icon, isAura)
@@ -938,7 +949,7 @@ dmSpellDim.RegisterDimTexture = function(tex)
 	dmSpellDim.SyncDimTexture(tex)
 end
 
-local function DMSyncSpellDimOverlay(btn)
+local function DMSyncSpellDimOverlay(btn, checkMask)
 	if not btn then return end
 	if DarkMode:IsForbidden(btn) then
 		if InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
@@ -953,20 +964,35 @@ local function DMSyncSpellDimOverlay(btn)
 	end
 
 	local icon = dmSpellDim.icons[btn]
-	if dmSpellDim.currentAlpha > 0.001 and icon and not DarkMode:IsForbidden(icon) and (dmSpellDim.alwaysShow[btn] or DMHasVisibleSpellIcon(icon)) then
-		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
-		local okA = pcall(overlay.SetAlpha, overlay, dmSpellDim.currentAlpha)
-		local okS = pcall(overlay.Show, overlay)
+	local alpha = dmSpellDim.currentAlpha
+	if alpha > 0.001 and icon and not DarkMode:IsForbidden(icon) and (dmSpellDim.alwaysShow[btn] or DMHasVisibleSpellIcon(icon, true)) then
+		if checkMask or not dmSpellDim.maskChecked[overlay] then dmSpellDim.SyncOverlayMask(btn, icon, overlay, true) end
+		local okA = true
+		if dmSpellDim.overlayAlpha[overlay] ~= alpha then
+			okA = pcall(overlay.SetAlpha, overlay, alpha)
+			if okA then dmSpellDim.overlayAlpha[overlay] = alpha end
+		end
+
+		local okS = true
+		if dmSpellDim.overlayShown[overlay] ~= true then
+			okS = pcall(overlay.Show, overlay)
+			if okS then dmSpellDim.overlayShown[overlay] = true end
+		end
+
 		if (not okA or not okS) and InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
-	else
+	elseif dmSpellDim.overlayShown[overlay] ~= false then
 		local okH = pcall(overlay.Hide, overlay)
-		if not okH and InCombatLockdown and InCombatLockdown() then dmSpellDim.pendingAfterCombat = true end
+		if okH then
+			dmSpellDim.overlayShown[overlay] = false
+		elseif InCombatLockdown and InCombatLockdown() then
+			dmSpellDim.pendingAfterCombat = true
+		end
 	end
 end
 
 function DarkMode:SyncSpellDimOverlay(btn)
 	if not btn then return end
-	DMSyncSpellDimOverlay(btn)
+	DMSyncSpellDimOverlay(btn, true)
 end
 
 local function DMSyncAllSpellDimOverlays()
@@ -979,11 +1005,30 @@ local function DMSyncAllSpellDimOverlays()
 	end
 end
 
+dmSpellDim.SyncActionButtons = function()
+	dmSpellDim.actionSyncPending = false
+	if DarkMode:GetDarkenSpellsMode() == 0 then return end
+	for btn in pairs(dmSpellDim.actionButtons) do
+		DMSyncSpellDimOverlay(btn)
+	end
+end
+
+dmSpellDim.QueueActionSync = function()
+	if dmSpellDim.actionSyncPending then return end
+	dmSpellDim.actionSyncPending = true
+	if C_Timer and C_Timer.After then
+		C_Timer.After(0, dmSpellDim.SyncActionButtons)
+	else
+		dmSpellDim.SyncActionButtons()
+	end
+end
+
 local function DMEnsureSpellDimOverlay(btn, btnName, isAura, explicitIcon, alwaysShow)
 	if not btn or DarkMode:IsForbidden(btn) then return end
 	local icon = explicitIcon or btn.icon or btn.Icon or (btnName and _G[btnName .. "Icon"])
 	if not icon or DarkMode:IsForbidden(icon) then return end
 	dmSpellDim.icons[btn] = icon
+	if not isAura then dmSpellDim.actionButtons[btn] = true end
 	if alwaysShow then dmSpellDim.alwaysShow[btn] = true end
 	local overlay = dmSpellDim.overlays[btn]
 	if overlay == nil then
@@ -1000,18 +1045,20 @@ local function DMEnsureSpellDimOverlay(btn, btnName, isAura, explicitIcon, alway
 			pcall(overlay.SetVertexColor, overlay, 0, 0, 0, 1)
 		end
 
-		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
+		dmSpellDim.SyncOverlayMask(btn, icon, overlay, true)
 		pcall(overlay.Hide, overlay)
+		dmSpellDim.overlayShown[overlay] = false
 		dmSpellDim.overlays[btn] = overlay
 	elseif not DarkMode:IsForbidden(overlay) then
-		dmSpellDim.SyncOverlayMask(btn, icon, overlay)
+		dmSpellDim.SyncOverlayMask(btn, icon, overlay, true)
 	end
 
 	if not alwaysShow and icon ~= btn and dmSpellDim.hookedIcons[icon] == nil then
 		dmSpellDim.hookedIcons[icon] = btn
 		local function OnIconChanged(sel)
+			if dmSpellDim.currentAlpha <= 0.001 then return end
 			local owner = dmSpellDim.hookedIcons[sel]
-			if owner and not DarkMode:IsForbidden(owner) then DMSyncSpellDimOverlay(owner) end
+			if owner then DMSyncSpellDimOverlay(owner) end
 		end
 
 		for _, method in ipairs({"Show", "Hide", "SetTexture", "SetAtlas"}) do
@@ -1603,6 +1650,8 @@ local function DMEnsureSpellDimEvents()
 				dmSpellDim.ScanCompactFrames()
 			elseif event == "NAME_PLATE_UNIT_ADDED" then
 				if arg1 and C_NamePlate and C_NamePlate.GetNamePlateForUnit then dmSpellDim.ScanNameplateAuras(C_NamePlate.GetNamePlateForUnit(arg1)) end
+			elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BONUS_ACTIONBAR" or event == "PET_BAR_UPDATE" or event == "UPDATE_SHAPESHIFT_FORMS" then
+				dmSpellDim.QueueActionSync()
 			else
 				DMSyncAllSpellDimOverlays()
 			end
@@ -1817,11 +1866,11 @@ function DarkMode:UpdateWindowButtons()
 		end
 	end
 
-	for _, button in pairs({QuestFrameAcceptButton, QuestFrameDeclineButton, QuestFrameCompleteButton, QuestFrameGoodbyeButton, QuestFrameCompleteQuestButton, QuestFrameGreetingGoodbyeButton}) do
+	for _, button in pairs({QuestFrameAcceptButton, QuestFrameDeclineButton, QuestFrameCompleteButton, QuestFrameGoodbyeButton, QuestFrameCompleteQuestButton, QuestFrameGreetingGoodbyeButton, TradeFrameTradeButton, TradeFrameCancelButton}) do
 		updateButton(button)
 	end
 
-	for _, name in ipairs({"QuestFrame", "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "ClassTalentFrame", "PlayerTalentFrame", "ProfessionsBookFrame", "ProfessionsFrame", "TradeSkillFrame", "WorldMapFrame", "LFGParentFrame", "PVEFrame", "CollectionsJournal", "WardrobeFrame", "CommunitiesFrame"}) do
+	for _, name in ipairs({"QuestFrame", "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "ClassTalentFrame", "PlayerTalentFrame", "ProfessionsBookFrame", "ProfessionsFrame", "TradeSkillFrame", "TradeFrame", "WorldMapFrame", "LFGParentFrame", "PVEFrame", "CollectionsJournal", "WardrobeFrame", "CommunitiesFrame"}) do
 		local frame = _G[name]
 		if frame then updateButton(frame.CloseButton or _G[name .. "CloseButton"]) end
 	end
@@ -1882,6 +1931,7 @@ function DarkMode:UpdateColors()
 	DarkMode:SetupImproveAnySkillBars()
 	DarkMode:UpdateTrufiGCDBorders()
 	DarkMode:UpdateBagContainers()
+	DarkMode:ColorTradeFrame()
 	DarkMode:UpdateWindowButtons()
 	if GameMenuFrame and GameMenuFrame:IsShown() then DarkMode:UpdateGameMenuButtons(GameMenuFrame) end
 	DarkMode:UpdateBBFCastbarBorders()
@@ -2715,31 +2765,40 @@ function DarkMode:SearchUi(from)
 								end
 
 								if btnTextureNormalTexture then
-									hooksecurefunc(btnTextureNormalTexture, "SetVertexColor", function(sel, ...)
-										if sel.dm_setalpha then return end
-										sel.dm_setalpha = true
-										sel:SetAlpha(0)
-										sel.dm_setalpha = false
-									end)
+									if not btnTextureNormalTexture.dm_thin_setvc_hook then
+										btnTextureNormalTexture.dm_thin_setvc_hook = true
+										hooksecurefunc(btnTextureNormalTexture, "SetVertexColor", function(sel, ...)
+											if sel.dm_setvertexcolor or sel.dm_setalpha then return end
+											sel.dm_setalpha = true
+											sel:SetAlpha(0)
+											sel.dm_setalpha = false
+										end)
+									end
 
 									btnTextureNormalTexture:SetAlpha(0)
 								end
 
 								if btnTextureFloatingBG then
-									hooksecurefunc(btnTextureFloatingBG, "SetVertexColor", function(sel, ...)
-										if sel.dm_setalpha then return end
-										sel.dm_setalpha = true
-										sel:SetAlpha(0.5)
-										sel.dm_setalpha = false
-									end)
+									if not btnTextureFloatingBG.dm_thin_setvc_hook then
+										btnTextureFloatingBG.dm_thin_setvc_hook = true
+										hooksecurefunc(btnTextureFloatingBG, "SetVertexColor", function(sel, ...)
+											if sel.dm_setvertexcolor or sel.dm_setalpha then return end
+											sel.dm_setalpha = true
+											sel:SetAlpha(0.5)
+											sel.dm_setalpha = false
+										end)
+									end
 
 									btnTextureFloatingBG:SetAlpha(0.5)
-									hooksecurefunc(btnTextureFloatingBG, "SetScale", function(sel)
-										if sel.dm_setscale then return end
-										sel.dm_setscale = true
-										sel:SetScale(0.9)
-										sel.dm_setscale = false
-									end)
+									if not btnTextureFloatingBG.dm_thin_setscale_hook then
+										btnTextureFloatingBG.dm_thin_setscale_hook = true
+										hooksecurefunc(btnTextureFloatingBG, "SetScale", function(sel)
+											if sel.dm_setscale then return end
+											sel.dm_setscale = true
+											sel:SetScale(0.9)
+											sel.dm_setscale = false
+										end)
+									end
 
 									btnTextureFloatingBG:SetScale(0.9)
 									btnTextureFloatingBG:ClearAllPoints()
@@ -4268,6 +4327,79 @@ function DarkMode:SetupBagContainers()
 	if searchBox then ColorBagThreeSliceBorder(searchBox) end
 end
 
+local function ColorTradeTexture(tex)
+	if not tex or DarkMode:IsForbidden(tex) or DMTextures["frames"][tex] then return end
+	DarkMode:UpdateColor(tex, "frames")
+end
+
+local function ColorTradeMoneyEditBox(boxName)
+	local box = getglobal(boxName)
+	if not box or DarkMode:IsForbidden(box) then return end
+	for _, key in ipairs({"Left", "Middle", "Right"}) do
+		ColorTradeTexture(box[key] or getglobal(boxName .. key))
+	end
+
+	if box.Border and not DarkMode:IsForbidden(box.Border) then DarkMode:FindTextures(box.Border, "frames") end
+	if box.NineSlice and not DarkMode:IsForbidden(box.NineSlice) then DarkMode:FindTextures(box.NineSlice, "frames") end
+end
+
+local function ColorTradeItemSlot(prefix, index)
+	local slotName = prefix .. index
+	local slotFrame = getglobal(slotName)
+	if slotFrame and not DarkMode:IsForbidden(slotFrame) then
+		DarkMode:FindTextures(slotFrame, "frames")
+		for _, key in ipairs({"NineSlice", "Border", "SlotFrame"}) do
+			local sub = slotFrame[key]
+			if sub and not DarkMode:IsForbidden(sub) then DarkMode:FindTextures(sub, "frames") end
+		end
+	end
+
+	local btnName = slotName .. "ItemButton"
+	local btn = (slotFrame and (slotFrame.ItemButton or slotFrame.itemButton)) or getglobal(btnName)
+	if not btn or DarkMode:IsForbidden(btn) then return end
+	ColorTradeTexture(btn.NormalTexture or (btn.GetNormalTexture and btn:GetNormalTexture()) or getglobal(btnName .. "NormalTexture"))
+	ColorTradeTexture(btn.SlotBackground)
+	if btn.Border and not DarkMode:IsForbidden(btn.Border) then DarkMode:FindTextures(btn.Border, "frames") end
+	if btn.NineSlice and not DarkMode:IsForbidden(btn.NineSlice) then DarkMode:FindTextures(btn.NineSlice, "frames") end
+end
+
+function DarkMode:ColorTradeFrame()
+	local tradeFrame = getglobal("TradeFrame")
+	if not tradeFrame or DarkMode:IsForbidden(tradeFrame) then return end
+	for _, name in ipairs({"TradePlayerItemsInset", "TradeRecipientItemsInset", "TradePlayerEnchantInset", "TradeRecipientEnchantInset", "TradePlayerInputMoneyInset", "TradeRecipientMoneyInset", "TradeRecipientMoneyBg", "TradePlayerInputMoneyBg"}) do
+		local frame = getglobal(name)
+		if frame and not DarkMode:IsForbidden(frame) then
+			DarkMode:FindRepeatingTextures(name, frame, "frames")
+			if frame.Border and not DarkMode:IsForbidden(frame.Border) then DarkMode:FindTextures(frame.Border, "frames") end
+		end
+	end
+
+	for _, boxName in ipairs({"TradePlayerInputMoneyFrameGold", "TradePlayerInputMoneyFrameSilver", "TradePlayerInputMoneyFrameCopper"}) do
+		ColorTradeMoneyEditBox(boxName)
+	end
+
+	for i = 1, 7 do
+		ColorTradeItemSlot("TradePlayerItem", i)
+		ColorTradeItemSlot("TradeRecipientItem", i)
+	end
+end
+
+function DarkMode:SetupTradeFrame()
+	local tradeFrame = getglobal("TradeFrame")
+	if not tradeFrame or DarkMode:IsForbidden(tradeFrame) then return end
+	if not DarkMode.dmTradeFrameHooked then
+		DarkMode.dmTradeFrameHooked = true
+		if tradeFrame.HookScript then
+			tradeFrame:HookScript("OnShow", function()
+				DarkMode:ColorTradeFrame()
+				DarkMode:UpdateWindowButtons()
+			end)
+		end
+	end
+
+	DarkMode:ColorTradeFrame()
+end
+
 function DarkMode:SetupLossOfControlBorder()
 	local frame = getglobal("LossOfControlFrame")
 	if not frame or not frame.Icon then return end
@@ -5642,6 +5774,7 @@ function DarkMode:Event(event, ...)
 			DarkMode:SetupBBPNameplateHooks()
 			DarkMode:UpdateQueueStatusButton()
 			DarkMode:SetupBagContainers()
+			DarkMode:SetupTradeFrame()
 			DarkMode:SetupUnitFrameBuffBorders()
 			DarkMode:UpdateAuraButtonTooltip()
 
@@ -5923,6 +6056,7 @@ function DarkMode:Event(event, ...)
 		if from == "Blizzard_GamepadActionBars" then DarkMode:After(0.1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars") end
 		if from == "Leatrix_Plus" then DarkMode:SetupLeatrixDestroyFrame() end
 		if from == "TrufiGCD" then DarkMode:SetupTrufiGCD() end
+		if not DarkMode.dmTradeFrameHooked and getglobal("TradeFrame") then DarkMode:SetupTradeFrame() end
 		if InspectFrame and not inspectFound then
 			inspectFound = true
 			DarkMode:After(0.1, function()
