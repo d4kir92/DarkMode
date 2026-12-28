@@ -206,7 +206,14 @@ function UI.WindowMixin:UpdateBodyLayout()
         HideChild(self.nav)
         HideChild(self.scrollFrame)
         HideChild(self.scrollBar)
-        if self.themeChrome ~= nil and self.themeChrome.navBg ~= nil then self.themeChrome.navBg:Hide() end
+        if self.themeChrome ~= nil then
+            if self.themeChrome.navBg ~= nil then self.themeChrome.navBg:Hide() end
+            if self.themeChrome.headerBg ~= nil then self.themeChrome.headerBg:Hide() end
+            if self.themeChrome.headerLine ~= nil then self.themeChrome.headerLine:Hide() end
+            if self.themeChrome.footerShape ~= nil then self.themeChrome.footerShape:SetShown(false) end
+            if self.themeChrome.footerTop ~= nil then self.themeChrome.footerTop:Hide() end
+            if self.themeChrome.footerLine ~= nil then self.themeChrome.footerLine:Hide() end
+        end
         self:UpdateInset(0, 0)
         if self.LayoutSideTabPanels then self:LayoutSideTabPanels() end
 
@@ -260,14 +267,52 @@ function UI.WindowMixin:UpdateBodyLayout()
     end
 
     if self.themeChrome ~= nil then
+        local chrome = self.themeChrome
+        local hasHeader = self.header ~= nil and self.headerHeight > 0
+        local hasFooter = self.footer ~= nil and self.footerHeight > 0
+        local bodyTop = hasHeader and (TOP_INSET + topExtra - 1) or 29
+        local bodyBottom = hasFooter and ((self.scrollInset and self.scrollInset.bottom or BOTTOM_INSET) + bottomExtra) or UI.RADIUS.window
+        if chrome.headerBg ~= nil then
+            chrome.headerBg:SetShown(hasHeader)
+            if chrome.headerLine ~= nil then chrome.headerLine:SetShown(hasHeader) end
+            if hasHeader then
+                chrome.headerBg:ClearAllPoints()
+                chrome.headerBg:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -29)
+                chrome.headerBg:SetPoint("TOPRIGHT", self, "TOPRIGHT", -1, -29)
+                chrome.headerBg:SetHeight(math.max(1, bodyTop - 30))
+                if chrome.headerLine ~= nil then
+                    chrome.headerLine:ClearAllPoints()
+                    chrome.headerLine:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -(bodyTop - 1))
+                    chrome.headerLine:SetPoint("TOPRIGHT", self, "TOPRIGHT", -1, -(bodyTop - 1))
+                end
+            end
+        end
+
+        if chrome.footerAnchor ~= nil then
+            if chrome.footerShape ~= nil then chrome.footerShape:SetShown(hasFooter) end
+            if chrome.footerTop ~= nil then chrome.footerTop:SetShown(hasFooter) end
+            if chrome.footerLine ~= nil then chrome.footerLine:SetShown(hasFooter) end
+            if hasFooter then
+                chrome.footerAnchor:ClearAllPoints()
+                chrome.footerAnchor:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, 1)
+                chrome.footerAnchor:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, 1)
+                chrome.footerAnchor:SetHeight(math.max(UI.RADIUS.window, bodyBottom - 2))
+                if chrome.footerLine ~= nil then
+                    chrome.footerLine:ClearAllPoints()
+                    chrome.footerLine:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, bodyBottom - 1)
+                    chrome.footerLine:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, bodyBottom - 1)
+                end
+            end
+        end
+
         local navW = self.GetNavWidth and self:GetNavWidth() or 0
-        if self.themeChrome.navBg ~= nil then
-            self.themeChrome.navBg:SetShown(navW > 0)
+        if chrome.navBg ~= nil then
+            chrome.navBg:SetShown(navW > 0)
             if navW > 0 then
-                self.themeChrome.navBg:ClearAllPoints()
-                self.themeChrome.navBg:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -28)
-                self.themeChrome.navBg:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, 6)
-                self.themeChrome.navBg:SetWidth(self.leftInset + navW - 2)
+                chrome.navBg:ClearAllPoints()
+                chrome.navBg:SetPoint("TOPLEFT", self, "TOPLEFT", 1, -bodyTop)
+                chrome.navBg:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 1, bodyBottom)
+                chrome.navBg:SetWidth(math.max(1, self.leftInset + navW - 5))
             end
         end
     end
@@ -689,6 +734,25 @@ local function EnsureThemeChrome(win)
     chrome.titleLine:SetPoint("TOPLEFT", chrome, "TOPLEFT", 1, -28)
     chrome.titleLine:SetPoint("TOPRIGHT", chrome, "TOPRIGHT", -1, -28)
     chrome.titleLine:SetHeight(1)
+    chrome.headerBg = chrome:CreateTexture(nil, "BACKGROUND", nil, -5)
+    chrome.headerBg:Hide()
+    chrome.headerLine = chrome:CreateTexture(nil, "ARTWORK")
+    chrome.headerLine:SetHeight(1)
+    chrome.headerLine:Hide()
+    chrome.footerAnchor = chrome:CreateTexture(nil, "BACKGROUND")
+    chrome.footerAnchor:SetPoint("BOTTOMLEFT", chrome, "BOTTOMLEFT", 1, 1)
+    chrome.footerAnchor:SetPoint("BOTTOMRIGHT", chrome, "BOTTOMRIGHT", -1, 1)
+    chrome.footerAnchor:SetHeight(24)
+    chrome.footerShape = UI:CreateRoundShape(chrome, "BACKGROUND", -5, UI.RADIUS.window - 1, chrome.footerAnchor, 0)
+    chrome.footerShape:SetShown(false)
+    chrome.footerTop = chrome:CreateTexture(nil, "BACKGROUND", nil, -5)
+    chrome.footerTop:SetPoint("TOPLEFT", chrome.footerAnchor, "TOPLEFT", 0, 0)
+    chrome.footerTop:SetPoint("TOPRIGHT", chrome.footerAnchor, "TOPRIGHT", 0, 0)
+    chrome.footerTop:SetHeight(UI.RADIUS.window)
+    chrome.footerTop:Hide()
+    chrome.footerLine = chrome:CreateTexture(nil, "ARTWORK")
+    chrome.footerLine:SetHeight(1)
+    chrome.footerLine:Hide()
     chrome.navBg = chrome:CreateTexture(nil, "BACKGROUND", nil, -5)
     chrome.navBg:Hide()
     chrome:Hide()
@@ -713,6 +777,11 @@ function UI.WindowMixin:ApplyDesign()
         chrome.titleShape:Paint(p.titleBg)
         UI:SetSolidColor(chrome.titleBottom, unpack(p.titleBg))
         UI:SetSolidColor(chrome.titleLine, unpack(p.windowBorder))
+        UI:SetSolidColor(chrome.headerBg, unpack(p.titleBg))
+        UI:SetSolidColor(chrome.headerLine, unpack(p.windowBorder))
+        chrome.footerShape:Paint(p.titleBg)
+        UI:SetSolidColor(chrome.footerTop, unpack(p.titleBg))
+        UI:SetSolidColor(chrome.footerLine, unpack(p.windowBorder))
         UI:SetSolidColor(chrome.navBg, unpack(p.navBg))
     end
 
