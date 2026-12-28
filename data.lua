@@ -30,7 +30,7 @@ function DarkMode:GetDMRepeatingFrames2()
 	return DMNineSliceParts
 end
 
-local DMRepeatingFrames = {"", ".Bg.TopSection", ".Bg.BottomEdge", ".Bg.BottomLeft", ".Bg.BottomRight", "Inset", "Inset.Bg", "Inset.NineSlice"}
+local DMRepeatingFrames = {"", "Inset", "Inset.Bg", "Inset.NineSlice"}
 DMAppend(DMRepeatingFrames, DMPrefixed("Inset.NineSlice.", DMNineSliceParts))
 tinsert(DMRepeatingFrames, ".NineSlice")
 DMAppend(DMRepeatingFrames, DMPrefixed(".NineSlice.", DMNineSliceParts))
@@ -1770,6 +1770,15 @@ end
 local DMTextureBlock = DMToSet(DMTextureBlockGroups, true)
 function DarkMode:GetTextureBlockTable()
 	return DMTextureBlock
+end
+
+local DMAtlasBlock = {
+	["uiframebackground-nineslice-cornerbottomleft"] = true,
+	["uiframebackground-nineslice-cornerbottomright"] = true,
+}
+
+function DarkMode:GetAtlasBlockTable()
+	return DMAtlasBlock
 end
 
 local DMIgnoreFrameGroups = {
