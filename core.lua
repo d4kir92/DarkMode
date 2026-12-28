@@ -1735,12 +1735,6 @@ local dmBagContainers = {
 	["hookedButtons"] = setmetatable({}, {__mode = "k"}),
 	["emptySlotIcons"] = setmetatable({}, {__mode = "k"}),
 	["emptyBagIcons"] = setmetatable({}, {__mode = "k"}),
-	["currencyBorders"] = setmetatable({}, {__mode = "k"}),
-	["currencySlices"] = {
-		{"Left", 4 / 32, 20 / 32, 44 / 128, 78 / 128},
-		{"Middle", 0, 1, 4 / 128, 38 / 128},
-		{"Right", 4 / 32, 20 / 32, 84 / 128, 118 / 128},
-	},
 }
 local dmDamageMeter = {
 	["windows"] = setmetatable({}, {__mode = "k"}),
@@ -1900,11 +1894,11 @@ function DarkMode:UpdateWindowButtons()
 		end
 	end
 
-	for _, button in pairs({QuestFrameAcceptButton, QuestFrameDeclineButton, QuestFrameCompleteButton, QuestFrameGoodbyeButton, QuestFrameCompleteQuestButton, QuestFrameGreetingGoodbyeButton, TradeFrameTradeButton, TradeFrameCancelButton}) do
+	for _, button in pairs({QuestFrameAcceptButton, QuestFrameDeclineButton, QuestFrameCompleteButton, QuestFrameGoodbyeButton, QuestFrameCompleteQuestButton, QuestFrameGreetingGoodbyeButton}) do
 		updateButton(button)
 	end
 
-	for _, name in ipairs({"QuestFrame", "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "ClassTalentFrame", "PlayerTalentFrame", "ProfessionsBookFrame", "ProfessionsFrame", "TradeSkillFrame", "TradeFrame", "WorldMapFrame", "LFGParentFrame", "PVEFrame", "CollectionsJournal", "WardrobeFrame", "CommunitiesFrame"}) do
+	for _, name in ipairs({"QuestFrame", "CharacterFrame", "PlayerSpellsFrame", "SpellBookFrame", "ClassTalentFrame", "PlayerTalentFrame", "ProfessionsBookFrame", "ProfessionsFrame", "TradeSkillFrame", "WorldMapFrame", "LFGParentFrame", "PVEFrame", "CollectionsJournal", "WardrobeFrame", "CommunitiesFrame"}) do
 		local frame = _G[name]
 		if frame then updateButton(frame.CloseButton or _G[name .. "CloseButton"]) end
 	end
@@ -4187,55 +4181,6 @@ local function ColorBagThreeSliceBorder(border)
 	end
 end
 
-local function IsBagCurrencyBoxBorder(border)
-	local left = border.Left
-	if not left or DarkMode:IsForbidden(left) or not left.GetAtlas then return false end
-	local ok, atlas = pcall(left.GetAtlas, left)
-	if not ok or type(atlas) ~= "string" or DarkMode:IsSecret(atlas) then return false end
-	local lower = atlas:lower()
-	return lower == "common-coinbox-left" or lower == "common-currencybox-left"
-end
-
-local function ColorBagCurrencyBorder(border)
-	if not border or DarkMode:IsForbidden(border) then return end
-	if not border.Left or not border.Middle or not border.Right or not IsBagCurrencyBoxBorder(border) then
-		ColorBagThreeSliceBorder(border)
-		return
-	end
-
-	local r, g, b, a = DarkMode:GetTypeColor("frames")
-	local enabled = r ~= nil and g ~= nil and b ~= nil
-	local entry = dmBagContainers.currencyBorders[border]
-	local slices = dmBagContainers.currencySlices
-	if enabled and not entry then
-		entry = {}
-		for i = 1, #slices do
-			local slice = slices[i]
-			local part = border[slice[1]]
-			if part and not DarkMode:IsForbidden(part) then
-				local overlay = border:CreateTexture(nil, "BORDER", nil, 1)
-				overlay:SetTexture("Interface\\AddOns\\DarkMode\\media\\currencybox_border")
-				overlay:SetTexCoord(slice[2], slice[3], slice[4], slice[5])
-				if overlay.SetTexelSnappingBias then overlay:SetTexelSnappingBias(0) end
-				overlay:SetAllPoints(part)
-				entry[slice[1]] = overlay
-			end
-		end
-
-		dmBagContainers.currencyBorders[border] = entry
-	end
-
-	for i = 1, #slices do
-		local key = slices[i][1]
-		local part = border[key]
-		if part and not DarkMode:IsForbidden(part) then DarkMode:SetTextureDesaturation(part, "button", enabled) end
-		if entry and entry[key] then
-			entry[key]:SetShown(enabled)
-			if enabled then DarkMode:SetVertexColor(entry[key], r, g, b, a, "frames") end
-		end
-	end
-end
-
 function DarkMode:ColorBagItemButton(itemButton)
 	if not itemButton or DarkMode:IsForbidden(itemButton) then return end
 	if not dmBagContainers.hookedButtons[itemButton] then
@@ -4329,20 +4274,14 @@ function DarkMode:ColorBagContainer(container)
 		end
 	end
 
-	if container.MoneyFrame and container.MoneyFrame.Border then ColorBagCurrencyBorder(container.MoneyFrame.Border) end
 	DarkMode:ColorBagContainerItems(container)
 end
 
 function DarkMode:UpdateBagContainers()
 	for container in pairs(dmBagContainers.containers) do
-		if not DarkMode:IsForbidden(container) then
-			if container.MoneyFrame and container.MoneyFrame.Border then ColorBagCurrencyBorder(container.MoneyFrame.Border) end
-			DarkMode:ColorBagContainerItems(container)
-		end
+		if not DarkMode:IsForbidden(container) then DarkMode:ColorBagContainerItems(container) end
 	end
 
-	local tokenFrame = getglobal("BackpackTokenFrame")
-	if tokenFrame and tokenFrame.Border then ColorBagCurrencyBorder(tokenFrame.Border) end
 	local searchBox = getglobal("BagItemSearchBox")
 	if searchBox then ColorBagThreeSliceBorder(searchBox) end
 end
@@ -4355,67 +4294,26 @@ function DarkMode:SetupBagContainers()
 		if container then DarkMode:ColorBagContainer(container) end
 	end
 
-	local tokenFrame = getglobal("BackpackTokenFrame")
-	if tokenFrame and tokenFrame.Border then ColorBagCurrencyBorder(tokenFrame.Border) end
 	local searchBox = getglobal("BagItemSearchBox")
 	if searchBox then ColorBagThreeSliceBorder(searchBox) end
 end
 
-local function ColorTradeTexture(tex)
-	if not tex or DarkMode:IsForbidden(tex) or DMTextures["frames"][tex] then return end
-	DarkMode:UpdateColor(tex, "frames")
-end
-
-local function ColorTradeMoneyEditBox(boxName)
-	local box = getglobal(boxName)
-	if not box or DarkMode:IsForbidden(box) then return end
-	for _, key in ipairs({"Left", "Middle", "Right"}) do
-		ColorTradeTexture(box[key] or getglobal(boxName .. key))
-	end
-
-	if box.Border and not DarkMode:IsForbidden(box.Border) then DarkMode:FindTextures(box.Border, "frames") end
-	if box.NineSlice and not DarkMode:IsForbidden(box.NineSlice) then DarkMode:FindTextures(box.NineSlice, "frames") end
-end
-
-local function ColorTradeItemSlot(prefix, index)
-	local slotName = prefix .. index
-	local slotFrame = getglobal(slotName)
-	if slotFrame and not DarkMode:IsForbidden(slotFrame) then
-		DarkMode:FindTextures(slotFrame, "frames")
-		for _, key in ipairs({"NineSlice", "Border", "SlotFrame"}) do
-			local sub = slotFrame[key]
-			if sub and not DarkMode:IsForbidden(sub) then DarkMode:FindTextures(sub, "frames") end
-		end
-	end
-
-	local btnName = slotName .. "ItemButton"
-	local btn = (slotFrame and (slotFrame.ItemButton or slotFrame.itemButton)) or getglobal(btnName)
-	if not btn or DarkMode:IsForbidden(btn) then return end
-	ColorTradeTexture(btn.NormalTexture or (btn.GetNormalTexture and btn:GetNormalTexture()) or getglobal(btnName .. "NormalTexture"))
-	ColorTradeTexture(btn.SlotBackground)
-	if btn.Border and not DarkMode:IsForbidden(btn.Border) then DarkMode:FindTextures(btn.Border, "frames") end
-	if btn.NineSlice and not DarkMode:IsForbidden(btn.NineSlice) then DarkMode:FindTextures(btn.NineSlice, "frames") end
+local function SetTradeInsetBgAlpha(frameName, alpha)
+	local inset = getglobal(frameName)
+	local bg = inset and not DarkMode:IsForbidden(inset) and inset.Bg
+	if bg and not DarkMode:IsForbidden(bg) and bg.SetAlpha then bg:SetAlpha(alpha) end
 end
 
 function DarkMode:ColorTradeFrame()
 	local tradeFrame = getglobal("TradeFrame")
 	if not tradeFrame or DarkMode:IsForbidden(tradeFrame) then return end
-	for _, name in ipairs({"TradePlayerItemsInset", "TradeRecipientItemsInset", "TradePlayerEnchantInset", "TradeRecipientEnchantInset", "TradePlayerInputMoneyInset", "TradeRecipientMoneyInset", "TradeRecipientMoneyBg", "TradePlayerInputMoneyBg"}) do
-		local frame = getglobal(name)
-		if frame and not DarkMode:IsForbidden(frame) then
-			DarkMode:FindRepeatingTextures(name, frame, "frames")
-			if frame.Border and not DarkMode:IsForbidden(frame.Border) then DarkMode:FindTextures(frame.Border, "frames") end
-		end
-	end
-
-	for _, boxName in ipairs({"TradePlayerInputMoneyFrameGold", "TradePlayerInputMoneyFrameSilver", "TradePlayerInputMoneyFrameCopper"}) do
-		ColorTradeMoneyEditBox(boxName)
-	end
-
-	for i = 1, 7 do
-		ColorTradeItemSlot("TradePlayerItem", i)
-		ColorTradeItemSlot("TradeRecipientItem", i)
-	end
+	local r, g, b = DarkMode:GetTypeColor("frames")
+	local enabled = r ~= nil and g ~= nil and b ~= nil
+	local recipientBg = getglobal("TradeRecipientBG")
+	if recipientBg and not DarkMode:IsForbidden(recipientBg) and recipientBg.SetShown then recipientBg:SetShown(not enabled) end
+	SetTradeInsetBgAlpha("TradeRecipientItemsInset", enabled and 1 or 0.1)
+	SetTradeInsetBgAlpha("TradeRecipientMoneyInset", enabled and 1 or 0)
+	SetTradeInsetBgAlpha("TradeRecipientEnchantInset", enabled and 1 or 0.1)
 end
 
 function DarkMode:SetupTradeFrame()
@@ -4426,7 +4324,6 @@ function DarkMode:SetupTradeFrame()
 		if tradeFrame.HookScript then
 			tradeFrame:HookScript("OnShow", function()
 				DarkMode:ColorTradeFrame()
-				DarkMode:UpdateWindowButtons()
 			end)
 		end
 	end

@@ -626,14 +626,6 @@ local DMFrames = {
 	["Trade"] = {
 		"TradeFrame",
 		"TradeFrame.RecipientOverlay",
-		"TradePlayerItemsInset",
-		"TradeRecipientItemsInset",
-		"TradePlayerEnchantInset",
-		"TradeRecipientEnchantInset",
-		"TradePlayerInputMoneyInset",
-		"TradeRecipientMoneyInset",
-		"TradeRecipientMoneyBg",
-		"TradePlayerInputMoneyBg",
 	},
 	["Loot"] = {
 		"LootFrame",
@@ -1802,7 +1794,7 @@ function DarkMode:GetIgnoreFrames(name)
 end
 
 local DMIgnoreTextureNames = DMToSet({
-	["All"] = {"ContainerFrame1Portrait", "FocusFrameToTPortrait", "HonorFramePvPIcon", "TargetFrameToTPortrait"},
+	["All"] = {"ContainerFrame1Portrait", "FocusFrameToTPortrait", "HonorFramePvPIcon", "TargetFrameToTPortrait", "TradeRecipientBG"},
 }, true)
 
 function DarkMode:GetIgnoreTextureName(name)
