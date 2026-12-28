@@ -580,28 +580,6 @@ local function DMApplyGeneralColorMode(value)
 	DMEnableSave()
 end
 
-local function DMAddGeneralColorMode()
-	local dd = dmSettings:AddDropdown({
-		["label"] = "LID_COLORMODEG",
-		["search"] = "COLORMODEG",
-		["value"] = DarkMode:DMGV("COLORMODEG", 1),
-		["width"] = DMDROPDOWNWIDTH,
-		["choices"] = dmChoices,
-		["func"] = function(value)
-			DMApplyGeneralColorMode(value)
-		end,
-	})
-
-	if dd then
-		tinsert(dmSyncControls, function()
-			local cur = DarkMode:DMGV("COLORMODEG", 1)
-			if dd.SetValue and dd.value ~= cur then dd:SetValue(cur) end
-		end)
-	end
-
-	return dd
-end
-
 local function DMCreatePillButton(parent, text, onClick, win)
 	local UI = DarkMode.UI
 	local btn = CreateFrame("Button", nil, parent)
@@ -761,6 +739,7 @@ local function DMBuildColorModesMatrix(win, groups)
 	local offID = DarkMode:GetColorModeID("Off")
 	local customID = DarkMode:GetColorModeID("Custom")
 	local HEAD_H = 30
+	local GEN_H = 34
 	local COLHEAD_H = 20
 	local ROW_H = 30
 	local EXTRA_H = 24
@@ -774,7 +753,7 @@ local function DMBuildColorModesMatrix(win, groups)
 	holder.hasFilterMatch = true
 	local popup = DMCreatePopupMenu(win, 134)
 	holder.popup = popup
-	local keywords = "colormode color modes"
+	local keywords = "colormode colormodeg general color modes " .. DarkMode:Trans("LID_COLORMODEG")
 
 	local tb = CreateFrame("Frame", nil, holder)
 	tb:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
@@ -801,6 +780,98 @@ local function DMBuildColorModesMatrix(win, groups)
 		DMApplyGeneralColorMode(DarkMode:DMGV("COLORMODEG", 1))
 	end, win)
 	applyGenBtn:SetPoint("RIGHT", allOffBtn, "LEFT", -6, 0)
+
+	local genCard = CreateFrame("Frame", nil, holder)
+	genCard:SetHeight(GEN_H)
+	genCard.dmBg = genCard:CreateTexture(nil, "BACKGROUND")
+	genCard.dmBg:SetAllPoints(genCard)
+	genCard.dmBorder = DMAddBorder(genCard, 1)
+	genCard.linkDot = genCard:CreateTexture(nil, "OVERLAY")
+	genCard.linkDot:SetSize(5, 5)
+	genCard.linkDot:SetPoint("LEFT", genCard, "LEFT", 4, 0)
+	genCard.icon = genCard:CreateTexture(nil, "OVERLAY")
+	genCard.icon:SetSize(18, 18)
+	genCard.icon:SetPoint("LEFT", genCard, "LEFT", 11, 0)
+	DMSetIcon(genCard.icon, "Interface\\Icons\\INV_Misc_Gem_01")
+	genCard.title = genCard:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	genCard.title:SetPoint("LEFT", genCard, "LEFT", 35, 0)
+	genCard.title:SetPoint("RIGHT", genCard, "RIGHT", -(COL_ACT + COL_COLOR + COL_MODE + 9), 0)
+	genCard.title:SetJustifyH("LEFT")
+	genCard.title:SetWordWrap(false)
+	genCard.title:SetText(DarkMode:Trans("LID_COLORMODEG"))
+	genCard:EnableMouse(true)
+	genCard:SetScript("OnEnter", function(sel)
+		GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
+		GameTooltip:SetText(DarkMode:Trans("LID_COLORMODEG"), 1, 1, 1)
+		GameTooltip:AddLine(DarkMode:Trans("LID_COLORMODE_LINKED_TIP"), 0.55, 0.82, 1, true)
+		GameTooltip:Show()
+	end)
+	genCard:SetScript("OnLeave", function(sel)
+		if GameTooltip:GetOwner() == sel then GameTooltip:Hide() end
+	end)
+
+	local genModeBox = CreateFrame("Frame", nil, genCard)
+	genModeBox:SetSize(COL_MODE - 8, 22)
+	genModeBox:SetPoint("CENTER", genCard, "RIGHT", -(COL_ACT + COL_COLOR + COL_MODE * 0.5 + 1), 0)
+
+	local genPrevBtn = CreateFrame("Button", nil, genModeBox)
+	genPrevBtn:SetSize(20, 22)
+	genPrevBtn:SetPoint("LEFT", genModeBox, "LEFT", 0, 0)
+	genPrevBtn.dmBg = genPrevBtn:CreateTexture(nil, "BACKGROUND")
+	genPrevBtn.dmBg:SetAllPoints(genPrevBtn)
+	genPrevBtn.dmBorder = DMAddBorder(genPrevBtn, 1)
+	genPrevBtn.hl = genPrevBtn:CreateTexture(nil, "HIGHLIGHT")
+	genPrevBtn.hl:SetAllPoints(genPrevBtn)
+	genPrevBtn.txt = genPrevBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	genPrevBtn.txt:SetPoint("CENTER", genPrevBtn, "CENTER", 0, 0)
+	genPrevBtn.txt:SetText("<")
+	genPrevBtn:SetScript("OnClick", function()
+		local cur = DarkMode:DMGV("COLORMODEG", 1)
+		DMApplyGeneralColorMode(DMStepChoice(dmChoices, cur, -1))
+	end)
+
+	local genNextBtn = CreateFrame("Button", nil, genModeBox)
+	genNextBtn:SetSize(20, 22)
+	genNextBtn:SetPoint("RIGHT", genModeBox, "RIGHT", 0, 0)
+	genNextBtn.dmBg = genNextBtn:CreateTexture(nil, "BACKGROUND")
+	genNextBtn.dmBg:SetAllPoints(genNextBtn)
+	genNextBtn.dmBorder = DMAddBorder(genNextBtn, 1)
+	genNextBtn.hl = genNextBtn:CreateTexture(nil, "HIGHLIGHT")
+	genNextBtn.hl:SetAllPoints(genNextBtn)
+	genNextBtn.txt = genNextBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	genNextBtn.txt:SetPoint("CENTER", genNextBtn, "CENTER", 0, 0)
+	genNextBtn.txt:SetText(">")
+	genNextBtn:SetScript("OnClick", function()
+		local cur = DarkMode:DMGV("COLORMODEG", 1)
+		DMApplyGeneralColorMode(DMStepChoice(dmChoices, cur, 1))
+	end)
+
+	local genMidBtn = CreateFrame("Button", nil, genModeBox)
+	genMidBtn:SetPoint("TOPLEFT", genPrevBtn, "TOPRIGHT", 2, 0)
+	genMidBtn:SetPoint("BOTTOMRIGHT", genNextBtn, "BOTTOMLEFT", -2, 0)
+	genMidBtn.dmBg = genMidBtn:CreateTexture(nil, "BACKGROUND")
+	genMidBtn.dmBg:SetAllPoints(genMidBtn)
+	genMidBtn.dmBorder = DMAddBorder(genMidBtn, 1)
+	genMidBtn.hl = genMidBtn:CreateTexture(nil, "HIGHLIGHT")
+	genMidBtn.hl:SetAllPoints(genMidBtn)
+	genMidBtn.txt = genMidBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	genMidBtn.txt:SetPoint("LEFT", genMidBtn, "LEFT", 4, 0)
+	genMidBtn.txt:SetPoint("RIGHT", genMidBtn, "RIGHT", -4, 0)
+	genMidBtn.txt:SetJustifyH("CENTER")
+	genMidBtn.txt:SetWordWrap(false)
+	genMidBtn:SetScript("OnClick", function(sel)
+		local cur = DarkMode:DMGV("COLORMODEG", 1)
+		popup:OpenFor(sel, dmChoices, cur, function(val)
+			DMApplyGeneralColorMode(val)
+		end, math.max(126, genModeBox:GetWidth()))
+	end)
+
+	genCard.prevBtn = genPrevBtn
+	genCard.nextBtn = genNextBtn
+	genCard.midBtn = genMidBtn
+	genCard.matched = true
+	genCard.searchText = string.lower(DarkMode:Trans("LID_COLORMODEG") .. " colormodeg general")
+	holder.generalCard = genCard
 
 	local gearAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("QuestLog-icon-setting") ~= nil
 	local navAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("common-icon-forwardarrow") ~= nil
@@ -1166,6 +1237,19 @@ local function DMBuildColorModesMatrix(win, groups)
 		applyGenBtn:ApplyTheme(p)
 		allOffBtn:ApplyTheme(p)
 		popup:ApplyTheme(p)
+		local genCur = DarkMode:DMGV("COLORMODEG", 1)
+		local genActive = genCur ~= offID
+		DMApplySurface(genCard, p, p.cardHead, p.cardBorder, UI.RADIUS.panel)
+		DMSetSolidColor(genCard.linkDot, p.accent[1], p.accent[2], p.accent[3], genActive and 0.95 or 0.35)
+		genCard.title:SetTextColor(unpack(p.labelText or p.textActive))
+		for _, b in ipairs({genCard.prevBtn, genCard.nextBtn, genCard.midBtn}) do
+			DMApplySurface(b, p, p.pillBg, p.pillBorder, UI.RADIUS.control)
+			DMSetSolidColor(b.hl, unpack(p.rowHover))
+		end
+
+		genCard.prevBtn.txt:SetTextColor(unpack(p.muted))
+		genCard.nextBtn.txt:SetTextColor(unpack(p.muted))
+		genCard.midBtn.txt:SetTextColor(unpack(genActive and p.pillText or p.disabled))
 		local modern = p.native ~= true
 		for _, gCard in ipairs(self.groups) do
 			DMApplySurface(gCard, p, p.cardBg, p.cardBorder, UI.RADIUS.panel)
@@ -1257,6 +1341,12 @@ local function DMBuildColorModesMatrix(win, groups)
 	function holder:Refresh()
 		local p = UI:GetPalette(win)
 		self:ApplyTheme(p)
+		local genCur = DarkMode:DMGV("COLORMODEG", 1)
+		local genActive = genCur ~= offID
+		genCard.icon:SetDesaturated(not genActive)
+		genCard.icon:SetAlpha(genActive and 1 or 0.5)
+		genCard.midBtn.txt:SetText(DMChoiceLabel(dmChoices, genCur))
+		genCard.midBtn.txt:SetTextColor(unpack(genActive and p.pillText or p.disabled))
 		local totalRows, activeRows = 0, 0
 		for _, gCard in ipairs(self.groups) do
 			local state, active, total = gCard:GetGroupState()
@@ -1311,6 +1401,8 @@ local function DMBuildColorModesMatrix(win, groups)
 	function holder:OnFilter(query)
 		self.filterText = string.lower(query or "")
 		local anyMatch = self.filterText == ""
+		genCard.matched = self.filterText == "" or string.find(genCard.searchText, self.filterText, 1, true) ~= nil
+		if genCard.matched then anyMatch = true end
 		for _, gCard in ipairs(self.groups) do
 			local grpMatch = self.filterText == "" or string.find(string.lower(DarkMode:Trans(gCard.def.label)), self.filterText, 1, true) ~= nil
 			local gAny = false
@@ -1337,6 +1429,16 @@ local function DMBuildColorModesMatrix(win, groups)
 		self:SetWidth(w)
 		local y = 32
 		local searching = self.filterText ~= ""
+		if searching and not genCard.matched then
+			genCard:Hide()
+		else
+			genCard:ClearAllPoints()
+			genCard:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -y)
+			genCard:SetWidth(w)
+			genCard:Show()
+			y = y + GEN_H + GROUP_GAP
+		end
+
 		local p = UI:GetPalette(win)
 		local modern = p.native ~= true
 		for _, gCard in ipairs(self.groups) do
@@ -1406,6 +1508,8 @@ local function DMBuildColorModesMatrix(win, groups)
 	function holder:UpdateLabel()
 		applyGenBtn:SetLabelText(DarkMode:Trans("LID_COLORMODE_APPLYGENERAL"))
 		allOffBtn:SetLabelText(DarkMode:Trans("LID_COLORMODE_ALLOFF"))
+		genCard.title:SetText(DarkMode:Trans("LID_COLORMODEG"))
+		genCard.searchText = string.lower(DarkMode:Trans("LID_COLORMODEG") .. " colormodeg general")
 		for _, gCard in ipairs(self.groups) do
 			gCard.head.title:SetText(DarkMode:Trans(gCard.def.label))
 			gCard.colHead.nameLbl:SetText(DarkMode:Trans("LID_COLORMODE_COL_ELEMENT"))
@@ -1436,6 +1540,7 @@ end
 local function DMBuildFooter()
 	local footer = dmSettings:AddFooter({
 		["height"] = 24,
+		["showVersion"] = true,
 	})
 
 	dmSettings.DMSave = DarkMode:CreateReloadButton("DMSettingsSave", footer)
@@ -1857,7 +1962,6 @@ local function DMBuildElementList()
 	local off = DarkMode:GetColorModeID("Off")
 
 	DMAddPage("COLORMODES", "LID_COLORMODES", "LID_COLORMODES_DESC", "Interface\\Icons\\INV_Misc_Gem_01", "LID_NAV_COLORS")
-	DMAddGeneralColorMode()
 	DMAddCheckbox("DESATURATE", true, function(value) DarkMode:UpdateGrayscale(value) end, nil, "LID_DESATURATE_TOOLTIP")
 	if not masque then
 		DMAddCheckbox("THINBORDERS", false, function()

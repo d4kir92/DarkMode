@@ -354,6 +354,16 @@ function UI.WindowMixin:AddFooter(tab)
     tab = tab or {}
     if self.footer == nil then self.footer = CreateFrame("Frame", D4:GetName(self, true) .. "Footer", self) end
     self.footerHeight = tab.height or UI.ROW
+    if tab.showVersion and self.titleBar and self.titleBar.Version then
+        local ver = self.titleBar.Version
+        ver:SetParent(self.footer)
+        ver:ClearAllPoints()
+        ver:SetPoint("RIGHT", self.footer, "RIGHT", -4, 0)
+        ver:SetJustifyH("RIGHT")
+        self.versionInFooter = true
+        if self.titleBar.UpdateTitleWidth then self.titleBar.UpdateTitleWidth() end
+    end
+
     self:UpdateBodyLayout()
 
     return self.footer
@@ -677,11 +687,12 @@ local function ApplyWindowTitle(win, tab)
     end
 
     local function UpdateTitleWidth()
-        local reserve = bar.Version:GetStringWidth() + 12
+        local reserve = (not win.versionInFooter and bar.Version:GetStringWidth() or 0) + 12
         if win.CloseButton then reserve = reserve + win.CloseButton:GetWidth() end
         bar.Title:SetWidth(math.max(1, win:GetWidth() - reserve * 2))
     end
 
+    bar.UpdateTitleWidth = UpdateTitleWidth
     win:HookScript("OnSizeChanged", UpdateTitleWidth)
     UpdateTitleWidth()
 end
