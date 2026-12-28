@@ -1734,6 +1734,7 @@ local dmBagContainers = {
 	["containers"] = setmetatable({}, {__mode = "k"}),
 	["hookedButtons"] = setmetatable({}, {__mode = "k"}),
 	["emptySlotIcons"] = setmetatable({}, {__mode = "k"}),
+	["emptySlotAtlasSwapped"] = setmetatable({}, {__mode = "k"}),
 	["emptyBagIcons"] = setmetatable({}, {__mode = "k"}),
 }
 local dmDamageMeter = {
@@ -4202,6 +4203,14 @@ function DarkMode:ColorBagItemButton(itemButton)
 		local r, g, b = DarkMode:GetTypeColor("frames")
 		if r ~= nil and g ~= nil and b ~= nil then
 			if icon and not DarkMode:IsForbidden(icon) then
+				if icon.GetAtlas and icon.SetAtlas and DarkMode.AtlasExists and DarkMode:AtlasExists("bags-item-slot-blank") then
+					local ok, atlas = pcall(icon.GetAtlas, icon)
+					if ok and type(atlas) == "string" and not DarkMode:IsSecret(atlas) and atlas:lower() == "bags-item-slot64" then
+						dmBagContainers.emptySlotAtlasSwapped[icon] = atlas
+						pcall(icon.SetAtlas, icon, "bags-item-slot-blank", false, nil, true)
+					end
+				end
+
 				dmBagContainers.emptySlotIcons[icon] = true
 				DarkMode:SetTextureDesaturation(icon, "grayscale", DarkMode:IsEnabled("DESATURATE", true))
 				DarkMode:SetVertexColor(icon, r, g, b)
@@ -4213,10 +4222,18 @@ function DarkMode:ColorBagItemButton(itemButton)
 				DarkMode:SetVertexColor(emptyIcon, r, g, b, ea)
 			end
 		else
-			if icon and dmBagContainers.emptySlotIcons[icon] and not DarkMode:IsForbidden(icon) then
-				dmBagContainers.emptySlotIcons[icon] = nil
-				DarkMode:SetTextureDesaturation(icon, "grayscale", false)
-				DarkMode:SetVertexColor(icon, 1, 1, 1)
+			if icon and not DarkMode:IsForbidden(icon) then
+				local origAtlas = dmBagContainers.emptySlotAtlasSwapped[icon]
+				if origAtlas and icon.SetAtlas then
+					dmBagContainers.emptySlotAtlasSwapped[icon] = nil
+					pcall(icon.SetAtlas, icon, origAtlas, false, nil, true)
+				end
+
+				if dmBagContainers.emptySlotIcons[icon] then
+					dmBagContainers.emptySlotIcons[icon] = nil
+					DarkMode:SetTextureDesaturation(icon, "grayscale", false)
+					DarkMode:SetVertexColor(icon, 1, 1, 1)
+				end
 			end
 
 			if emptyIcon and dmBagContainers.emptyBagIcons[emptyIcon] and not DarkMode:IsForbidden(emptyIcon) then
@@ -4226,10 +4243,13 @@ function DarkMode:ColorBagItemButton(itemButton)
 			end
 		end
 	else
-		if icon and dmBagContainers.emptySlotIcons[icon] and not DarkMode:IsForbidden(icon) then
-			dmBagContainers.emptySlotIcons[icon] = nil
-			DarkMode:SetTextureDesaturation(icon, "grayscale", false)
-			DarkMode:SetVertexColor(icon, 1, 1, 1)
+		if icon and not DarkMode:IsForbidden(icon) then
+			dmBagContainers.emptySlotAtlasSwapped[icon] = nil
+			if dmBagContainers.emptySlotIcons[icon] then
+				dmBagContainers.emptySlotIcons[icon] = nil
+				DarkMode:SetTextureDesaturation(icon, "grayscale", false)
+				DarkMode:SetVertexColor(icon, 1, 1, 1)
+			end
 		end
 
 		if emptyIcon and dmBagContainers.emptyBagIcons[emptyIcon] and not DarkMode:IsForbidden(emptyIcon) then
