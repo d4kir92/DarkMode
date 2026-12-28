@@ -130,6 +130,7 @@ function D4:CreateUIWhatsNew(tab)
         end
 
         if refreshLanguageButton then refreshLanguageButton() end
+        if win.Language and win.Language.UpdateLanguage then win.Language:UpdateLanguage() end
         win:Layout()
     end
 
@@ -241,7 +242,11 @@ function D4:CreateUIWhatsNew(tab)
                     notice:RefreshLanguage()
                 end
             })
-            if tab.addLanguageButton then refreshLanguageButton = tab.addLanguageButton(win) end
+            if tab.addLanguageButton then
+                refreshLanguageButton = tab.addLanguageButton(win)
+            elseif win.AddLanguageButton then
+                win:AddLanguageButton()
+            end
             local header = win:AddHeader()
             heading = header:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
             heading:SetPoint("LEFT", header, "LEFT", 8, 0)

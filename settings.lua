@@ -15,7 +15,6 @@ local dmLinked = {}
 local dmSyncControls = {}
 local dmSettings = nil
 local dmMatrix = nil
-local dmDesignCards = nil
 local DMVALIDDESIGNS = {
 	["modern"] = true,
 	["materialdark"] = true,
@@ -48,13 +47,6 @@ local dmDarkenChoices = {
 	{["value"] = 2, ["label"] = "LID_DARKENSPELLS_AUTOMATIC"},
 }
 
-local DMDesignOptions = {
-	{["value"] = "modern", ["label"] = "LID_DESIGNMODERN", ["desc"] = "LID_DESIGNMODERN_DESC"},
-	{["value"] = "materialdark", ["label"] = "LID_DESIGNMATERIALDARK", ["desc"] = "LID_DESIGNMATERIALDARK_DESC"},
-	{["value"] = "materiallight", ["label"] = "LID_DESIGNMATERIALLIGHT", ["desc"] = "LID_DESIGNMATERIALLIGHT_DESC"},
-	{["value"] = "forever", ["label"] = "LID_DESIGNFOREVER", ["desc"] = "LID_DESIGNFOREVER_DESC"},
-}
-
 DarkMode.LANGUAGES = {{"English", "enUS"}, {"Deutsch", "deDE"}, {"Español (España)", "esES"}, {"Español (México)", "esMX"}, {"Français", "frFR"}, {"Italiano", "itIT"}, {"한국어", "koKR"}, {"Português (Brasil)", "ptBR"}, {"Русский", "ruRU"}, {"简体中文", "zhCN"}, {"繁體中文", "zhTW"}}
 DarkMode.LanguageNames = {}
 for _, info in ipairs(DarkMode.LANGUAGES) do
@@ -73,7 +65,7 @@ function DarkMode:SetDesign(value, fromShared)
 	DMTAB["DESIGN"] = value
 	if DarkMode.SetUIDesign ~= nil then DarkMode:SetUIDesign(value) end
 	if dmSettings ~= nil and dmSettings.SetDesign ~= nil then dmSettings:SetDesign(value) end
-	if dmDesignCards ~= nil and dmDesignCards.SetValue ~= nil and dmDesignCards.value ~= value then dmDesignCards:SetValue(value) end
+	if dmSettings ~= nil and dmSettings.SyncDesignControl ~= nil then dmSettings:SyncDesignControl(value) end
 	if not fromShared and DarkMode.SetSharedSetting ~= nil then DarkMode:SetSharedSetting("DESIGN", value) end
 end
 
@@ -301,42 +293,16 @@ local function DMCreatePopupMenu(win, width)
 end
 
 function DarkMode:AddLanguageButton(win)
-	local parent = win.titleBar or win
-	local button = DarkMode:CreateButton(nil, parent)
-	button:SetSize(126, 20)
-	button:SetPoint("TOPLEFT", parent, "TOPLEFT", 8, -4)
-	if win.SkinButton then win:SkinButton(button) end
-	local popup = DMCreatePopupMenu(win, 178)
-	local choices = {}
-	for _, info in ipairs(DarkMode.LANGUAGES) do
-		tinsert(choices, {
-			["value"] = info[2],
-			["rawLabel"] = format("%s (%s)", info[1], info[2]),
-		})
+	if win == nil or win.AddLanguageButton == nil then return nil end
+	local btn = win:AddLanguageButton({
+		["languages"] = DarkMode.LANGUAGES,
+		["getLanguage"] = function() return DarkMode:GetLanguage() end,
+		["getLanguageName"] = function() return DarkMode:GetLanguageName() end,
+		["setLanguage"] = function(lang) DarkMode:SetLanguage(lang) end,
+	})
+	return function()
+		if btn and btn.UpdateLanguage then btn:UpdateLanguage() end
 	end
-
-	button:SetScript("OnClick", function(sel)
-		popup:OpenFor(sel, choices, DarkMode:GetLanguage(), function(lang)
-			DarkMode:SetLanguage(lang)
-		end, 178)
-	end)
-
-	button:SetScript("OnEnter", function(sel)
-		GameTooltip:SetOwner(sel, "ANCHOR_RIGHT")
-		GameTooltip:SetText(DarkMode:Trans("LID_LANGUAGE"))
-		GameTooltip:Show()
-	end)
-
-	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-	local function RefreshButton()
-		button:SetText(DarkMode:GetLanguageName())
-	end
-
-	RefreshButton()
-	win.Language = button
-	win.LanguagePopup = popup
-	return RefreshButton
 end
 
 function DarkMode:GetColorModes()
@@ -2131,28 +2097,30 @@ local function DMBuildElementList()
 	DMAddCheckbox("HIDENAMEBACKGROUND", false, function() DarkMode:UpdateNameBackgrounds() end, "2026-11-19")
 
 	DMAddPage("GENERAL", "LID_GENERAL", "LID_GENERAL_DESC", "Interface\\Icons\\Trade_Engineering", "LID_NAV_ADDON")
-	if dmSettings.AddChoiceCards then
-		dmDesignCards = dmSettings:AddChoiceCards({
-			["label"] = "LID_DESIGN",
-			["search"] = "DESIGN theme modern material forever",
-			["added"] = "2026-12-28",
-			["columns"] = 4,
-			["cardHeight"] = 56,
-			["value"] = DarkMode:GetDesign(),
-			["choices"] = DMDesignOptions,
-			["func"] = function(value) DarkMode:SetDesign(value) end,
-		})
-	end
-
-	DMAddCheckbox("MMBTN", true, function()
-		if DarkMode:IsEnabled("MMBTN", DarkMode:GetWoWBuild() ~= "RETAIL") then
-			DarkMode:ShowMMBtn("DarkMode")
-		else
-			DarkMode:HideMMBtn("DarkMode")
-		end
-	end)
-
-	if DarkMode.WhatsNew then DarkMode.WhatsNew:AddSettingsCheckbox(dmSettings, "2026-11-20") end
+	dmSettings:AddAddonGeneralSettings({
+		["getDB"] = function() return DMTAB end,
+		["getDesign"] = function() return DarkMode:GetDesign() end,
+		["setDesign"] = function(value) DarkMode:SetDesign(value) end,
+		["designAdded"] = "2026-12-28",
+		["mmBtnName"] = "DarkMode",
+		["getMMBtn"] = function() return DarkMode:IsEnabled("MMBTN", DarkMode:GetWoWBuild() ~= "RETAIL") end,
+		["setMMBtn"] = function(value)
+			DarkMode:SetEnabled("MMBTN", value)
+			if value then
+				DarkMode:ShowMMBtn("DarkMode")
+			else
+				DarkMode:HideMMBtn("DarkMode")
+			end
+		end,
+		["getComp"] = function() return DarkMode:IsEnabled("ADDONCOMPARTMENT", true) end,
+		["setComp"] = function(value)
+			DarkMode:SetEnabled("ADDONCOMPARTMENT", value)
+			DarkMode:SetAddonCompartmentEnabled("DarkMode", value)
+		end,
+		["compAdded"] = "2026-12-28",
+		["whatsNew"] = DarkMode.WhatsNew,
+		["whatsNewAdded"] = "2026-11-20",
+	})
 
 	dmSettings:UpdateDependencies()
 	if dmSettings.ApplyDesign then dmSettings:ApplyDesign() end

@@ -5973,6 +5973,7 @@ function DarkMode:Event(event, ...)
 					DarkMode:SetEnabled("MMBTN", false)
 					DarkMode:HideMMBtn("DarkMode")
 				end,
+				["addoncompEnabled"] = DarkMode:IsEnabled("ADDONCOMPARTMENT", true),
 				["dbkey"] = "MMBTN"
 			})
 
