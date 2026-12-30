@@ -4213,6 +4213,7 @@ do
 		hooked = setmetatable({}, {__mode = "k"}),
 		originals = setmetatable({}, {__mode = "k"}),
 		origBackdrops = setmetatable({}, {__mode = "k"}),
+		origThumbColors = setmetatable({}, {__mode = "k"}),
 		origInk = setmetatable({}, {__mode = "k"}),
 		inkHooked = setmetatable({}, {__mode = "k"}),
 		inkBusy = setmetatable({}, {__mode = "k"}),
@@ -4224,7 +4225,20 @@ do
 	local THEME_KEYS = {"frame", "content", "header", "left", "right", "row", "lootRow", "rowSelected", "border"}
 	local BORDER_EDGES = {"TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge", "BottomEdge", "LeftEdge", "RightEdge"}
 	local PARCHMENT_KEYS = {"contentParchment", "headerParchment", "leftParchment", "rightParchment", "questLeftParchment", "questRightParchment"}
-	local CONTROL_KEYS = {"searchEditBox", "searchResultsFrame", "languageSelectorButton", "languageMenu", "exportButton", "bugReportButton", "bugReportWindow", "lootFilterButton", "lootFilterPageButton", "hideDungeonsButton", "homeShowAllButton", "questShareButton"}
+	local CONTROL_KEYS = {"searchEditBox", "searchResultsFrame", "languageMenu", "bugReportWindow"}
+	local BUTTON_CONTROL_KEYS = {
+		"languageSelectorButton",
+		"exportButton",
+		"bugReportButton",
+		"favouritesButton",
+		"lootFilterButton",
+		"lootFilterPageButton",
+		"hideDungeonsButton",
+		"homeShowAllButton",
+		"rpgModeButton",
+		"runLogButton",
+		"lootCompactButton"
+	}
 	local SUBFRAME_NAMES = {
 		"ForeverDungeonJournalRunTracker",
 		"ForeverDungeonJournalRunLog",
@@ -4235,6 +4249,7 @@ do
 		"ForeverDungeonJournalSettings",
 		"FDJExportFrame",
 		"ForeverDungeonJournalQuestRowMenu",
+		"ForeverDungeonJournalFavouriteContextMenu",
 		"ForeverDungeonJournalCrateContents",
 		"ForeverDungeonJournalTierMenu",
 		"ForeverDungeonJournalTierSourceTip"
@@ -4244,7 +4259,14 @@ do
 		"ForeverDungeonJournalBossListScroll",
 		"ForeverDungeonJournalLootScroll",
 		"ForeverDungeonJournalQuestListScroll",
-		"ForeverDungeonJournalQuestDetailScroll"
+		"ForeverDungeonJournalQuestDetailScroll",
+		"ForeverDungeonJournalLootFilterResultsScroll",
+		"ForeverDungeonJournalPvPRewardsScroll",
+		"ForeverDungeonJournalTierScroll",
+		"ForeverDungeonJournalRealsScroll",
+		"ForeverDungeonJournalFunnyScroll",
+		"ForeverDungeonJournalLegendScroll",
+		"ForeverDungeonJournalCopyScroll"
 	}
 	local INK_CODES = {
 		["|cff6e5c40"] = "|cffa69e8c",
@@ -4490,13 +4512,117 @@ do
 		end
 	end
 
-	local function RegisterScrollBar(scrollFrame)
-		if not scrollFrame or DarkMode:IsForbidden(scrollFrame) then return end
-		local sb = scrollFrame.ScrollBar or (scrollFrame.GetName and scrollFrame:GetName() and getglobal(scrollFrame:GetName() .. "ScrollBar"))
-		if sb and not DarkMode:IsForbidden(sb) and not state.hooked[sb] then
-			state.hooked[sb] = true
-			DarkMode:FindTextures(sb, "addons")
+	local function ColorScrollThumbTexture(tex, enabled, r, g, b)
+		if not tex or DarkMode:IsForbidden(tex) or not tex.SetVertexColor then return end
+		local orig = state.origThumbColors[tex]
+		if not orig then
+			orig = {1, 1, 1, 1}
+			if tex.GetVertexColor then
+				local ok, vr, vg, vb, va = pcall(tex.GetVertexColor, tex)
+				if ok and vr and vg and vb then orig = {vr, vg, vb, va or 1} end
+			end
+
+			state.origThumbColors[tex] = orig
 		end
+
+		if enabled then
+			local desat = DarkMode:IsEnabled("DESATURATE", true)
+			DarkMode:SetTextureDesaturation(tex, "grayscale", desat)
+			local tr, tg, tb = Shade(r, g, b, 0.35, 0.65)
+			pcall(tex.SetVertexColor, tex, tr, tg, tb, orig[4] or 1)
+		else
+			DarkMode:SetTextureDesaturation(tex, "grayscale", false)
+			pcall(tex.SetVertexColor, tex, orig[1], orig[2], orig[3], orig[4] or 1)
+		end
+	end
+
+	local function CollectScrollThumbs(sb)
+		local thumbs = {}
+		local thumbSet = {}
+		local function addThumb(tex)
+			if tex and not DarkMode:IsForbidden(tex) and tex.SetVertexColor and not thumbSet[tex] then
+				thumbSet[tex] = true
+				tinsert(thumbs, tex)
+			end
+		end
+
+		addThumb(sb.ThumbTexture)
+		if sb.GetThumbTexture then
+			local ok, tex = pcall(sb.GetThumbTexture, sb)
+			if ok then addThumb(tex) end
+		end
+
+		local sbName = sb.GetName and sb:GetName()
+		if type(sbName) == "string" and sbName ~= "" then addThumb(getglobal(sbName .. "ThumbTexture")) end
+		local track = sb.Track
+		local thumb = track and not DarkMode:IsForbidden(track) and track.Thumb
+		if thumb and not DarkMode:IsForbidden(thumb) then
+			for _, key in ipairs({"Begin", "Middle", "End"}) do
+				addThumb(thumb[key])
+			end
+		end
+
+		return thumbs, thumbSet
+	end
+
+	local function ApplyScrollBar(scrollFrame, enabled, r, g, b)
+		if not scrollFrame or DarkMode:IsForbidden(scrollFrame) then return end
+		local sb = scrollFrame.ScrollBar or scrollFrame.scrollBar or (scrollFrame.GetName and scrollFrame:GetName() and getglobal(scrollFrame:GetName() .. "ScrollBar"))
+		if not sb or DarkMode:IsForbidden(sb) then return end
+		local thumbs, thumbSet = CollectScrollThumbs(sb)
+		if enabled and not state.hooked[sb] then
+			state.hooked[sb] = true
+			if sb.GetRegions then
+				for _, region in ipairs({sb:GetRegions()}) do
+					if region and not DarkMode:IsForbidden(region) and not thumbSet[region] and region.SetVertexColor then
+						DarkMode:UpdateColor(region, "addons")
+					end
+				end
+			end
+
+			local track = sb.Track
+			if track and not DarkMode:IsForbidden(track) then
+				for _, key in ipairs({"Begin", "Middle", "End"}) do
+					if track[key] and not DarkMode:IsForbidden(track[key]) then DarkMode:UpdateColor(track[key], "addons") end
+				end
+			end
+		end
+
+		for i = 1, #thumbs do
+			ColorScrollThumbTexture(thumbs[i], enabled, r, g, b)
+		end
+	end
+
+	local function ApplyQuestShareButton(fdj, btn, enabled, btnR, btnG, btnB, bbr, bbg, bbb)
+		if not btn or DarkMode:IsForbidden(btn) then return end
+		if enabled then
+			if btn._fdjShareableQuest then
+				if btn.TopEdge and btn.SetBackdropBorderColor then
+					pcall(btn.SetBackdropBorderColor, btn, bbr, bbg, bbb, 1)
+				end
+			else
+				ColorBackdrop(btn, btnR, btnG, btnB, nil, bbr, bbg, bbb, 1)
+			end
+		elseif fdj and type(fdj.SetQuestShareButtonVisual) == "function" then
+			pcall(fdj.SetQuestShareButtonVisual, btn, btn._fdjShareableQuest, btn._fdjShareEnabled)
+		else
+			ColorBackdrop(btn)
+		end
+	end
+
+	local function ApplyFDJButtonControls(fdj, frame, enabled, r, g, b)
+		if not frame or DarkMode:IsForbidden(frame) then return end
+		local btnR, btnG, btnB, bbr, bbg, bbb
+		if enabled then
+			btnR, btnG, btnB = Shade(r, g, b, 0.24, 0.105)
+			bbr, bbg, bbb = Shade(r, g, b, 0.55, 0.240)
+		end
+
+		for _, key in ipairs(BUTTON_CONTROL_KEYS) do
+			if frame[key] then ColorBackdrop(frame[key], btnR, btnG, btnB, nil, bbr, bbg, bbb, 1) end
+		end
+
+		ApplyQuestShareButton(fdj, frame.questShareButton, enabled, btnR, btnG, btnB, bbr, bbg, bbb)
 	end
 
 	local function ApplyFDJHome(fdj, frame, r, g, b)
@@ -4588,11 +4714,7 @@ do
 				if frame[key] then ColorBackdrop(frame[key], pr, pg, pb, nil, br, bg, bb, 1) end
 			end
 
-			for _, name in ipairs(SCROLL_NAMES) do
-				RegisterScrollBar(getglobal(name))
-			end
-
-			RegisterScrollBar(frame.routeStepScroll)
+			ApplyFDJButtonControls(fdj, frame, true, r, g, b)
 		else
 			if frame.topStrip then frame.topStrip:SetColorTexture(0.14, 0.10, 0.055, 0.96) end
 			if frame.topStripLine then frame.topStripLine:SetColorTexture(0.68, 0.52, 0.20, 0.65) end
@@ -4611,6 +4733,17 @@ do
 			for _, key in ipairs(CONTROL_KEYS) do
 				if frame[key] then ColorBackdrop(frame[key]) end
 			end
+
+			ApplyFDJButtonControls(fdj, frame, false)
+		end
+
+		for _, name in ipairs(SCROLL_NAMES) do
+			ApplyScrollBar(getglobal(name), enabled, r, g, b)
+		end
+
+		ApplyScrollBar(frame.routeStepScroll, enabled, r, g, b)
+		if frame.favouritesWindow and frame.favouritesWindow.fdjScroll then
+			ApplyScrollBar(frame.favouritesWindow.fdjScroll, enabled, r, g, b)
 		end
 	end
 
@@ -4660,6 +4793,14 @@ do
 		if notice and not DarkMode:IsForbidden(notice) then
 			SetOuterBorder(notice, enabled, r, g, b)
 		end
+
+		for _, name in ipairs(SCROLL_NAMES) do
+			ApplyScrollBar(getglobal(name), enabled, r, g, b)
+		end
+
+		if mainFrame and not DarkMode:IsForbidden(mainFrame) and mainFrame.favouritesWindow and mainFrame.favouritesWindow.fdjScroll then
+			ApplyScrollBar(mainFrame.favouritesWindow.fdjScroll, enabled, r, g, b)
+		end
 	end
 
 	local function InstallFDJHooks(fdj)
@@ -4697,7 +4838,7 @@ do
 			end)
 		end
 
-		for _, fnName in ipairs({"ToggleLootFilterWindow", "ToggleBugReportWindow", "ToggleRunLog", "RefreshRunLog", "ToggleSettingsPanel", "ShowExportDialog", "ShowUpdateNotice"}) do
+		for _, fnName in ipairs({"ToggleLootFilterWindow", "ShowLootFilterResults", "ToggleFavouritesWindow", "ToggleBugReportWindow", "ToggleRunLog", "RefreshRunLog", "ToggleSettingsPanel", "ShowExportDialog", "ShowUpdateNotice"}) do
 			if type(fdj[fnName]) == "function" then
 				hooksecurefunc(fdj, fnName, function()
 					if not IsDBReady() then return end
@@ -4705,6 +4846,44 @@ do
 					DarkMode:UpdateWindowButtons()
 				end)
 			end
+		end
+
+		if type(fdj.UpdateEditModeButton) == "function" then
+			hooksecurefunc(fdj, "UpdateEditModeButton", function()
+				if not IsDBReady() then return end
+				local r, g, b = DarkMode:GetTypeColor("addons")
+				local frame = getglobal("ForeverDungeonJournalFrame")
+				if r ~= nil and g ~= nil and b ~= nil and frame and frame.hideDungeonsButton then
+					local btnR, btnG, btnB = Shade(r, g, b, 0.24, 0.105)
+					local bbr, bbg, bbb = Shade(r, g, b, 0.55, 0.240)
+					ColorBackdrop(frame.hideDungeonsButton, btnR, btnG, btnB, nil, bbr, bbg, bbb, 1)
+				end
+			end)
+		end
+
+		if type(fdj.UpdateRPGHeader) == "function" then
+			hooksecurefunc(fdj, "UpdateRPGHeader", function(frame)
+				if not IsDBReady() then return end
+				local r, g, b = DarkMode:GetTypeColor("addons")
+				local target = frame or getglobal("ForeverDungeonJournalFrame")
+				if r ~= nil and g ~= nil and b ~= nil and target and target.rpgModeButton then
+					local btnR, btnG, btnB = Shade(r, g, b, 0.24, 0.105)
+					local bbr, bbg, bbb = Shade(r, g, b, 0.55, 0.240)
+					ColorBackdrop(target.rpgModeButton, btnR, btnG, btnB, nil, bbr, bbg, bbb, 1)
+				end
+			end)
+		end
+
+		if type(fdj.SetQuestShareButtonVisual) == "function" then
+			hooksecurefunc(fdj, "SetQuestShareButtonVisual", function(btn)
+				if not IsDBReady() then return end
+				local r, g, b = DarkMode:GetTypeColor("addons")
+				if r ~= nil and g ~= nil and b ~= nil and btn then
+					local btnR, btnG, btnB = Shade(r, g, b, 0.24, 0.105)
+					local bbr, bbg, bbb = Shade(r, g, b, 0.55, 0.240)
+					ApplyQuestShareButton(fdj, btn, true, btnR, btnG, btnB, bbr, bbg, bbb)
+				end
+			end)
 		end
 
 		if type(fdj.UpdateRunTracker) == "function" then
