@@ -2069,6 +2069,33 @@ function DarkMode:UpdateWindowButtons()
 		updateButton(fdjRunLog.bestButton)
 		updateButton(fdjRunLog.statsButton)
 	end
+
+	local socialUI = getglobal("SocialUIFrame")
+	if socialUI and not DarkMode:IsForbidden(socialUI) then
+		updateButton(socialUI.CloseButton)
+		local raidInfo = socialUI.RaidInfoFrame
+		if raidInfo and not DarkMode:IsForbidden(raidInfo) then
+			updateButton(raidInfo.CloseButton)
+			updateButton(raidInfo.ExtendButton)
+		end
+	end
+
+	local addFriend = getglobal("AddFriendFrame")
+	if addFriend and not DarkMode:IsForbidden(addFriend) then
+		updateButton(addFriend.CloseButton)
+		if addFriend.InfoFrame then updateButton(addFriend.InfoFrame.OkayButton) end
+		local editContainer = addFriend.EntryFrame and addFriend.EntryFrame.EditBoxContainer
+		if editContainer then
+			updateButton(editContainer.AcceptButton)
+			updateButton(editContainer.CancelButton)
+		end
+	end
+
+	local bnetInvite = getglobal("BattleNetInviteFrame")
+	if bnetInvite and not DarkMode:IsForbidden(bnetInvite) then
+		updateButton(bnetInvite.SendButton)
+		updateButton(bnetInvite.CancelButton)
+	end
 end
 
 function DarkMode:UpdateColors()
