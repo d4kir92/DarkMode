@@ -18,6 +18,8 @@ function DarkMode:GetColor(id, name)
 		local _, PlayerClassEng, _ = UnitClass("PLAYER")
 		local r, g, b, _ = DarkMode:GetClassColor(PlayerClassEng)
 		return r, g, b, 1
+	elseif colorMode == "TargetClassColor" then
+		return DarkMode:GetUnitColor("target")
 	elseif colorMode == "Off" then
 		return nil, nil, nil, nil
 	elseif colorMode == "Custom" then
@@ -158,6 +160,142 @@ function DarkMode:UpdateGrayscale(enabled)
 	DarkMode:UpdateColors()
 end
 
+local dmTextureUnit = setmetatable({}, {__mode = "k"})
+local DMTargetClassTypes = {"uf", "ufhp", "ufpor", "ufrep", "ufdr"}
+
+function DarkMode:SetTextureUnit(texture, unit)
+	if texture == nil or type(unit) ~= "string" or unit == "" or DarkMode:IsForbidden(texture) then return end
+	dmTextureUnit[texture] = unit
+end
+
+local function DMInferUnitFromName(name)
+	if type(name) ~= "string" or name == "" then return nil end
+	if string.find(name, "TargetFrameToT", 1, true) or string.find(name, "TargetofTarget", 1, true) then return "targettarget" end
+	if string.find(name, "FocusFrameToT", 1, true) or string.find(name, "TargetofFocus", 1, true) then return "focustarget" end
+	if string.find(name, "TargetFrame", 1, true) or string.find(name, "ClassicTarget", 1, true) then return "target" end
+	if string.find(name, "FocusFrame", 1, true) or string.find(name, "ClassicFocus", 1, true) then return "focus" end
+	if string.find(name, "PlayerFrame", 1, true) or string.find(name, "PlayerPortrait", 1, true) or string.find(name, "ClassicPlayer", 1, true) then return "player" end
+	if string.find(name, "PetFrame", 1, true) then return "pet" end
+	local partyIdx = string.match(name, "PartyMemberFrame(%d+)") or string.match(name, "PartyFrame%.MemberFrame(%d+)")
+	if partyIdx then return "party" .. partyIdx end
+	local bossIdx = string.match(name, "Boss(%d+)TargetFrame")
+	if bossIdx then return "boss" .. bossIdx end
+	return nil
+end
+
+function DarkMode:GetTextureUnit(texture, skipForbidden)
+	if texture == nil or (not skipForbidden and DarkMode:IsForbidden(texture)) then return nil end
+	local cached = dmTextureUnit[texture]
+	if cached ~= nil then return cached or nil end
+	local cur = texture
+	local resolved = nil
+	for _ = 1, 8 do
+		if cur == nil or cur == UIParent or DarkMode:IsForbidden(cur) then break end
+		if cur == TargetFrameToT then
+			resolved = "targettarget"
+			break
+		elseif cur == FocusFrameToT then
+			resolved = "focustarget"
+			break
+		elseif cur == TargetFrame then
+			resolved = "target"
+			break
+		elseif cur == FocusFrame then
+			resolved = "focus"
+			break
+		elseif cur == PlayerFrame then
+			resolved = "player"
+			break
+		elseif cur == PetFrame then
+			resolved = "pet"
+			break
+		end
+
+		local u = type(cur) == "table" and rawget(cur, "unit") or nil
+		if type(u) == "string" and u ~= "" and not DarkMode:IsSecret(u) then
+			resolved = u
+			break
+		end
+
+		local name = DarkMode:GetName(cur)
+		if name then
+			resolved = DMInferUnitFromName(name)
+			if resolved then break end
+		end
+
+		cur = cur.GetParent and cur:GetParent() or nil
+	end
+
+	dmTextureUnit[texture] = resolved or false
+	return resolved
+end
+
+function DarkMode:GetUnitColor(unit)
+	if not unit or not UnitExists or not UnitExists(unit) then
+		local _, playerClassEng = UnitClass("PLAYER")
+		local r, g, b = DarkMode:GetClassColor(playerClassEng)
+		return r, g, b, 1
+	end
+
+	local isPlayer = UnitIsPlayer and UnitIsPlayer(unit)
+	if not DarkMode:IsSecret(isPlayer) and isPlayer then
+		local _, classEng = UnitClass(unit)
+		if classEng and not DarkMode:IsSecret(classEng) then
+			local r, g, b = DarkMode:GetClassColor(classEng)
+			if r and g and b then return r, g, b, 1 end
+		end
+	end
+
+	if UnitIsTapDenied and not (UnitPlayerControlled and UnitPlayerControlled(unit)) then
+		local tapped = UnitIsTapDenied(unit)
+		if not DarkMode:IsSecret(tapped) and tapped then return 0.5, 0.5, 0.5, 1 end
+	end
+
+	if UnitSelectionColor then
+		local ok, r, g, b = pcall(UnitSelectionColor, unit)
+		if ok and r and g and b and not DarkMode:IsSecret(r) and not DarkMode:IsSecret(g) and not DarkMode:IsSecret(b) then return r, g, b, 1 end
+	end
+
+	if UnitReaction then
+		local reaction = UnitReaction(unit, "player")
+		if reaction and not DarkMode:IsSecret(reaction) then
+			local c = FACTION_BAR_COLORS and FACTION_BAR_COLORS[reaction]
+			if c then return c.r, c.g, c.b, 1 end
+			if reaction >= 5 then
+				return 0.0, 1.0, 0.0, 1
+			elseif reaction == 4 then
+				return 1.0, 1.0, 0.0, 1
+			else
+				return 1.0, 0.0, 0.0, 1
+			end
+		end
+	end
+
+	return 0.0, 1.0, 0.0, 1
+end
+
+function DarkMode:IsTargetClassColorType(typ)
+	local colorType = DMColorTypes[typ]
+	if colorType == nil then return false end
+	local targetModeId = DarkMode:GetColorModeID("TargetClassColor")
+	if targetModeId == nil then return false end
+	local default = colorType["default"]
+	if type(default) == "string" then default = DarkMode:GetColorModeID(default) end
+	return DarkMode:DMGV(colorType["key"], default) == targetModeId
+end
+
+function DarkMode:HasTargetClassColorMode()
+	for i = 1, #DMTargetClassTypes do
+		if DarkMode:IsTargetClassColorType(DMTargetClassTypes[i]) then return true end
+	end
+
+	return false
+end
+
+function DarkMode:GetTargetClassColorTypes()
+	return DMTargetClassTypes
+end
+
 function DarkMode:GetTypeColor(typ, texture, skipForbidden)
 	local questBackground = typ == "questbackground"
 	if questBackground and DarkMode:DMGV("COLORMODEQUESTBACKGROUND", 0) == 0 then typ = "frames" end
@@ -168,12 +306,15 @@ function DarkMode:GetTypeColor(typ, texture, skipForbidden)
 		local default = colorType["default"]
 		if type(default) == "string" then default = DarkMode:GetColorModeID(default) end
 		local mode = DarkMode:DMGV(colorType["key"], default)
-		local r, g, b, a = DarkMode:GetColor(mode, colorType["custom"])
+		local isTargetClass = mode == DarkMode:GetColorModeID("TargetClassColor")
+		local r, g, b, a
+		if not isTargetClass then r, g, b, a = DarkMode:GetColor(mode, colorType["custom"]) end
 		cache = {
 			["r"] = r,
 			["g"] = g,
 			["b"] = b,
 			["a"] = a,
+			["isTargetClass"] = isTargetClass,
 			["colored"] = mode ~= DarkMode:GetColorModeID("Off"),
 			["desaturate"] = DarkMode:IsEnabled("DESATURATE", true)
 		}
@@ -188,6 +329,12 @@ function DarkMode:GetTypeColor(typ, texture, skipForbidden)
 	end
 
 	if cache["colored"] and cache["desaturate"] and texture then DarkMode:SetTextureDesaturation(texture, "grayscale", true, skipForbidden) end
+	if cache["isTargetClass"] then
+		local unit = texture and DarkMode:GetTextureUnit(texture, skipForbidden) or "target"
+		local ur, ug, ub, ua = DarkMode:GetUnitColor(unit)
+		return DarkMode:GetBrighterColor(ur, ug, ub, ua, texture)
+	end
+
 	return DarkMode:GetBrighterColor(cache["r"], cache["g"], cache["b"], cache["a"], texture)
 end
 

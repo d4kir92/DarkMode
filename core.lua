@@ -540,6 +540,92 @@ local function DMRefreshColors(textures, typ)
 	end
 end
 
+do
+	local dmUnitHealthBars = setmetatable({}, {__mode = "k"})
+	local dmUnitHealthBarBusy = setmetatable({}, {__mode = "k"})
+	local dmTargetClassPending = false
+
+	function DarkMode:RegisterUnitHealthBar(hp, hpBar, unit)
+		if not hp or not hpBar or DarkMode:IsForbidden(hp) or DarkMode:IsForbidden(hpBar) then return end
+		if unit then DarkMode:SetTextureUnit(hpBar, unit) end
+		if dmUnitHealthBars[hp] then return end
+		dmUnitHealthBars[hp] = {["bar"] = hpBar, ["unit"] = unit}
+		hooksecurefunc(hp, "SetStatusBarColor", function(sel)
+			if dmUnitHealthBarBusy[sel] then return end
+			dmUnitHealthBarBusy[sel] = true
+			local r, g, b, a = DarkMode:GetTypeColor("ufhp", hpBar)
+			if r and g and b and a then sel:SetStatusBarColor(r, g, b, a) end
+			dmUnitHealthBarBusy[sel] = nil
+		end)
+
+		local r, g, b, a = DarkMode:GetTypeColor("ufhp", hpBar)
+		if r and g and b and a then
+			dmUnitHealthBarBusy[hp] = true
+			hp:SetStatusBarColor(r, g, b, a)
+			dmUnitHealthBarBusy[hp] = nil
+		end
+	end
+
+	function DarkMode:RefreshUnitHealthBars()
+		for hp, info in pairs(dmUnitHealthBars) do
+			if not DarkMode:IsForbidden(hp) and info.bar and not DarkMode:IsForbidden(info.bar) then
+				local r, g, b, a = DarkMode:GetTypeColor("ufhp", info.bar)
+				if r and g and b and a then
+					dmUnitHealthBarBusy[hp] = true
+					hp:SetStatusBarColor(r, g, b, a)
+					dmUnitHealthBarBusy[hp] = nil
+				end
+			end
+		end
+	end
+
+	function DarkMode:RefreshTargetClassColors()
+		if not DarkMode:HasTargetClassColorMode() then return end
+		local types = DarkMode:GetTargetClassColorTypes()
+		for i = 1, #types do
+			local typ = types[i]
+			if DarkMode:IsTargetClassColorType(typ) and DMTextures[typ] then
+				DMRefreshColors(DMTextures[typ], typ)
+				if typ == "ufhp" then DarkMode:RefreshUnitHealthBars() end
+			end
+		end
+	end
+
+	local function ScheduleTargetClassRefresh()
+		if dmTargetClassPending then return end
+		dmTargetClassPending = true
+		local run = function()
+			dmTargetClassPending = false
+			DarkMode:RefreshTargetClassColors()
+		end
+
+		if C_Timer and C_Timer.After then
+			C_Timer.After(0, run)
+		else
+			run()
+		end
+	end
+
+	local targetClassFrame = CreateFrame("Frame")
+	targetClassFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
+	targetClassFrame:RegisterEvent("PLAYER_FOCUS_CHANGED")
+	targetClassFrame:RegisterEvent("UNIT_TARGET")
+	targetClassFrame:RegisterEvent("UNIT_FACTION")
+	targetClassFrame:RegisterEvent("UNIT_FLAGS")
+	targetClassFrame:RegisterEvent("UNIT_CLASSIFICATION_CHANGED")
+	targetClassFrame:SetScript("OnEvent", function(_, event, unit)
+		if not DarkMode:HasTargetClassColorMode() then return end
+		if event == "UNIT_TARGET" then
+			if unit ~= "target" and unit ~= "focus" then return end
+		elseif event ~= "PLAYER_TARGET_CHANGED" and event ~= "PLAYER_FOCUS_CHANGED" then
+			if unit ~= "target" and unit ~= "focus" and unit ~= "targettarget" and unit ~= "focustarget" then return end
+		end
+
+		DarkMode:RefreshTargetClassColors()
+		if event == "PLAYER_TARGET_CHANGED" or event == "PLAYER_FOCUS_CHANGED" or event == "UNIT_TARGET" then ScheduleTargetClassRefresh() end
+	end)
+end
+
 function DarkMode:UpdateButtonSurfaceColors(textures, r, g, b, a)
 	local desaturate = DarkMode:IsEnabled("DESATURATE", true)
 	for _, texture in pairs(textures) do
@@ -1990,6 +2076,8 @@ function DarkMode:UpdateColors()
 	for _, colorType in ipairs(DarkMode:GetColorTypes()) do
 		DMRefreshColors(DMTextures[colorType["name"]], colorType["name"])
 	end
+
+	DarkMode:RefreshUnitHealthBars()
 
 	for text in pairs(DMFS) do
 		if not DarkMode:IsForbidden(text) then DarkMode:UpdateText(text) end
@@ -6200,27 +6288,17 @@ function DarkMode:Event(event, ...)
 					end
 				end
 
-				for x, name in pairs({"PlayerFrame", "TargetFrame", "FocusFrame", "TargetFrameToT", "FocusFrameToT"}) do
+				for _, info in ipairs({{"PlayerFrame", "player"}, {"TargetFrame", "target"}, {"FocusFrame", "focus"}, {"TargetFrameToT", "targettarget"}, {"FocusFrameToT", "focustarget"}}) do
+					local name, unit = info[1], info[2]
 					local hp = DarkMode:GetFrameByName(name .. "HealthBar")
 					if hp then
 						local hpBar = select(1, hp:GetRegions())
-						if hpBar then
-							local redo = false
-							hooksecurefunc(hp, "SetStatusBarColor", function(sel, ...)
-								if redo then return end
-								redo = true
-								local r, g, b, a = DarkMode:GetTypeColor("ufhp", hpBar)
-								if r and g and b and a then sel:SetStatusBarColor(r, g, b, a) end
-								redo = false
-							end)
-
-							local r, g, b, a = DarkMode:GetTypeColor("ufhp", hpBar)
-							if r and g and b and a then hp:SetStatusBarColor(r, g, b, a) end
-						end
+						if hpBar then DarkMode:RegisterUnitHealthBar(hp, hpBar, unit) end
 					end
 
-					local portrait = DarkMode:GetFrameByName(name .. "Portrait") or DarkMode:GetFrameByName("PlayerPortrait")
+					local portrait = DarkMode:GetFrameByName(name .. "Portrait") or (name == "PlayerFrame" and DarkMode:GetFrameByName("PlayerPortrait") or nil)
 					if portrait then
+						DarkMode:SetTextureUnit(portrait, unit)
 						local redo = false
 						hooksecurefunc(portrait, "SetVertexColor", function(sel, ...)
 							if redo then return end
@@ -6233,20 +6311,33 @@ function DarkMode:Event(event, ...)
 					end
 				end
 			else
-				if TargetFrame and TargetFrame.TargetFrameContainer and TargetFrame.TargetFrameContainer.BossPortraitFrameTexture then DarkMode:UpdateColor(TargetFrame.TargetFrameContainer.BossPortraitFrameTexture, "ufdr") end
-				if FocusFrame and FocusFrame.TargetFrameContainer and FocusFrame.TargetFrameContainer.BossPortraitFrameTexture then DarkMode:UpdateColor(FocusFrame.TargetFrameContainer.BossPortraitFrameTexture, "ufdr") end
+				if TargetFrame and TargetFrame.TargetFrameContainer and TargetFrame.TargetFrameContainer.BossPortraitFrameTexture then
+					DarkMode:SetTextureUnit(TargetFrame.TargetFrameContainer.BossPortraitFrameTexture, "target")
+					DarkMode:UpdateColor(TargetFrame.TargetFrameContainer.BossPortraitFrameTexture, "ufdr")
+				end
+				if FocusFrame and FocusFrame.TargetFrameContainer and FocusFrame.TargetFrameContainer.BossPortraitFrameTexture then
+					DarkMode:SetTextureUnit(FocusFrame.TargetFrameContainer.BossPortraitFrameTexture, "focus")
+					DarkMode:UpdateColor(FocusFrame.TargetFrameContainer.BossPortraitFrameTexture, "ufdr")
+				end
 				DarkMode:FixTargetLevelCircleLayers()
-				for x, name in pairs({"Player", "Target", "Focus", "TargetFrameToT", "FocusFrameToT"}) do
+				for _, info in ipairs({{"Player", "player"}, {"Target", "target"}, {"Focus", "focus"}, {"TargetFrameToT", "targettarget"}, {"FocusFrameToT", "focustarget"}}) do
+					local name, unit = info[1], info[2]
 					local healthbar = DarkMode:GetFrameByName(name .. "Frame.TargetFrameContent.TargetFrameContentMain.HealthBarsContainer.HealthBar")
 					if healthbar and healthbar.HealthBarTexture then
+						DarkMode:SetTextureUnit(healthbar.HealthBarTexture, unit)
 						DarkMode:UpdateColor(healthbar.HealthBarTexture, "ufhp")
 					else
-						local healthbar2 = DarkMode:GetFrameByName(name .. ".HealthBar") or DarkMode:GetFrameByName("PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.HealthBarsContainer.HealthBar")
-						if healthbar2 then DarkMode:UpdateColor(select(4, healthbar2:GetRegions()), "ufhp") end
+						local healthbar2 = DarkMode:GetFrameByName(name .. ".HealthBar") or (name == "Player" and DarkMode:GetFrameByName("PlayerFrame.PlayerFrameContent.PlayerFrameContentMain.HealthBarsContainer.HealthBar") or nil)
+						local hpTex = healthbar2 and (healthbar2.HealthBarTexture or select(4, healthbar2:GetRegions()))
+						if hpTex then
+							DarkMode:SetTextureUnit(hpTex, unit)
+							DarkMode:UpdateColor(hpTex, "ufhp")
+						end
 					end
 
-					local portrait = DarkMode:GetFrameByName(name .. ".Portrait") or DarkMode:GetFrameByName(name .. "Frame." .. name .. "FrameContainer.Portrait") or DarkMode:GetFrameByName(name .. "Frame." .. "Target" .. "FrameContainer.Portrait") or DarkMode:GetFrameByName(name .. "Frame." .. name .. "FrameContainer.PlayerPortrait")
+					local portrait = DarkMode:GetFrameByName(name .. ".Portrait") or DarkMode:GetFrameByName(name .. "Frame." .. name .. "FrameContainer.Portrait") or DarkMode:GetFrameByName(name .. "Frame." .. "Target" .. "FrameContainer.Portrait") or (name == "Player" and DarkMode:GetFrameByName(name .. "Frame." .. name .. "FrameContainer.PlayerPortrait") or nil)
 					if portrait then
+						DarkMode:SetTextureUnit(portrait, unit)
 						local redo = false
 						hooksecurefunc(portrait, "SetVertexColor", function(sel, ...)
 							if redo then return end
@@ -6295,6 +6386,7 @@ function DarkMode:Event(event, ...)
 			for i, v in pairs(DarkMode:GetNameBackgroundNames()) do
 				local reputation = DarkMode:GetFrameByName(v)
 				if reputation then
+					DarkMode:SetTextureUnit(reputation, string.find(v, "Focus", 1, true) and "focus" or "target")
 					local redo = false
 					hooksecurefunc(reputation, "SetVertexColor", function(sel, ...)
 						if redo then return end

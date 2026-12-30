@@ -1,5 +1,5 @@
 local _, DarkMode = ...
-local DMColorModes = {"Dark", "More Dark", "Darker", "More Darker", "Black", "ClassColor", "Custom", "Off"}
+local DMColorModes = {"Dark", "More Dark", "Darker", "More Darker", "Black", "ClassColor", "Custom", "Off", "TargetClassColor"}
 local DMColorModeIDs = {}
 for i, v in ipairs(DMColorModes) do
 	DMColorModeIDs[v] = i
@@ -10,6 +10,7 @@ local DMSWATCHSIZE = 22
 local DMDEFAULTWIDTH = 760
 local DMMINWIDTH = 620
 local dmChoices = {}
+local dmUnitChoices = {}
 local dmSwatches = {}
 local dmLinked = {}
 local dmSyncControls = {}
@@ -23,9 +24,18 @@ local DMVALIDDESIGNS = {
 }
 
 for i, v in ipairs(DMColorModes) do
-	tinsert(dmChoices, {
-		["value"] = i,
-		["label"] = "LID_" .. v,
+	if v ~= "TargetClassColor" then
+		tinsert(dmChoices, {
+			["value"] = i,
+			["label"] = "LID_" .. v,
+		})
+	end
+end
+
+for _, name in ipairs({"Dark", "More Dark", "Darker", "More Darker", "Black", "ClassColor", "TargetClassColor", "Custom", "Off"}) do
+	tinsert(dmUnitChoices, {
+		["value"] = DMColorModeIDs[name],
+		["label"] = "LID_" .. name,
 	})
 end
 
@@ -712,12 +722,12 @@ local function DMBuildColorModesMatrix(win, groups)
 	local GROUP_GAP = 10
 	local COL_ACT = 46
 	local COL_COLOR = 36
-	local COL_MODE = 152
+	local COL_MODE = 176
 	local holder = CreateFrame("Frame", UI:NextName(win, "DMColorMatrix"), win.content)
 	holder.groups = {}
 	holder.filterText = ""
 	holder.hasFilterMatch = true
-	local popup = DMCreatePopupMenu(win, 134)
+	local popup = DMCreatePopupMenu(win, 156)
 	holder.popup = popup
 	local keywords = "colormode colormodeg general color modes " .. DarkMode:Trans("LID_COLORMODEG")
 
@@ -1758,6 +1768,7 @@ local function DMBuildMatrixGroups(masque, off)
 					["default"] = 1,
 					["colorKey"] = "CUSTOMUFC",
 					["linked"] = true,
+					["choices"] = dmUnitChoices,
 					["label"] = "LID_UNITFRAMES",
 					["legacyLabel"] = "LID_COLORMODEUNFR",
 					["icon"] = "Interface\\Icons\\INV_Helmet_03",
@@ -1781,6 +1792,7 @@ local function DMBuildMatrixGroups(masque, off)
 					["default"] = off,
 					["colorKey"] = "CUSTOMUFHPC",
 					["linked"] = false,
+					["choices"] = dmUnitChoices,
 					["label"] = "LID_ELEMENT_HEALTHBAR",
 					["legacyLabel"] = "LID_COLORMODEAUNFRHPA",
 					["icon"] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice",
@@ -1790,6 +1802,7 @@ local function DMBuildMatrixGroups(masque, off)
 					["default"] = off,
 					["colorKey"] = "CUSTOMUFPORC",
 					["linked"] = false,
+					["choices"] = dmUnitChoices,
 					["label"] = "LID_ELEMENT_PORTRAIT",
 					["legacyLabel"] = "LID_COLORMODEAUNFRPORA",
 					["icon"] = "Interface\\Icons\\Ability_EyeOfTheOwl",
@@ -1799,6 +1812,7 @@ local function DMBuildMatrixGroups(masque, off)
 					["default"] = off,
 					["colorKey"] = "CUSTOMUFREC",
 					["linked"] = false,
+					["choices"] = dmUnitChoices,
 					["label"] = "LID_ELEMENT_REPUTATION",
 					["legacyLabel"] = "LID_COLORMODEAUNFRREPA",
 					["icon"] = "Interface\\Icons\\INV_Banner_02",
@@ -1808,6 +1822,7 @@ local function DMBuildMatrixGroups(masque, off)
 					["default"] = off,
 					["colorKey"] = "CUSTOMUFDRC",
 					["linked"] = false,
+					["choices"] = dmUnitChoices,
 					["label"] = "LID_UNITFRAMESDRAGON",
 					["legacyLabel"] = "LID_COLORMODEAUNFRDRA",
 					["icon"] = "Interface\\Icons\\INV_Misc_Head_Dragon_01",
