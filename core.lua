@@ -1946,6 +1946,43 @@ function DarkMode:UpdateWindowButtons()
 			if sourceWindow and not DarkMode:IsForbidden(sourceWindow) then updateButton(sourceWindow.CloseButton) end
 		end
 	end
+
+	local fdjFrame = getglobal("ForeverDungeonJournalFrame")
+	if fdjFrame and not DarkMode:IsForbidden(fdjFrame) then
+		for _, key in ipairs({"closeButton", "backButton", "bossesTab", "questsTab", "mapTab", "dungeonRouteButton", "routeBackButton", "routeMapButton", "questMapButton", "questChainButton", "questStartLinkButton", "questLeadsToButton"}) do
+			updateButton(fdjFrame[key])
+		end
+
+		if fdjFrame.bugReportWindow then updateButton(fdjFrame.bugReportWindow.close) end
+	end
+
+	local fdjLootFilter = getglobal("ForeverDungeonJournalLootFilter")
+	if fdjLootFilter and not DarkMode:IsForbidden(fdjLootFilter) then
+		for _, key in ipairs({"armor", "weapon", "resist", "toggle", "show", "ok", "clear"}) do
+			updateButton(fdjLootFilter[key])
+		end
+
+		if fdjLootFilter.GetChildren then
+			for _, child in ipairs({fdjLootFilter:GetChildren()}) do
+				if child and not DarkMode:IsForbidden(child) and child.GetNormalTexture and child.GetObjectType and child:GetObjectType() == "Button" then
+					local norm = child:GetNormalTexture()
+					local tex = norm and norm.GetTexture and norm:GetTexture()
+					if type(tex) == "string" and tex:find("MinimizeButton", 1, true) then updateButton(child) end
+				end
+			end
+		end
+	end
+
+	local fdjRunTracker = getglobal("ForeverDungeonJournalRunTracker")
+	if fdjRunTracker and not DarkMode:IsForbidden(fdjRunTracker) then updateButton(fdjRunTracker.close) end
+
+	local fdjRunLog = getglobal("ForeverDungeonJournalRunLog")
+	if fdjRunLog and not DarkMode:IsForbidden(fdjRunLog) then
+		local runLogClose = fdjRunLog.CloseButton or fdjRunLog.closeButton or (fdjRunLog.TitleContainer and fdjRunLog.TitleContainer.CloseButton) or (fdjRunLog.BorderBox and fdjRunLog.BorderBox.CloseButton)
+		updateButton(runLogClose)
+		updateButton(fdjRunLog.bestButton)
+		updateButton(fdjRunLog.statsButton)
+	end
 end
 
 function DarkMode:UpdateColors()
@@ -1965,6 +2002,7 @@ function DarkMode:UpdateColors()
 	DarkMode:SetupTimerTracker()
 	DarkMode:UpdateDamageMeter()
 	DarkMode:SetupImproveAnySkillBars()
+	DarkMode:UpdateForeverDungeonJournal()
 	DarkMode:UpdateTrufiGCDBorders()
 	DarkMode:UpdateBagContainers()
 	DarkMode:ColorTradeFrame()
@@ -4055,6 +4093,553 @@ function DarkMode:SetupImproveAnySkillBars()
 	end
 end
 
+do
+	local state = {
+		hooked = setmetatable({}, {__mode = "k"}),
+		originals = setmetatable({}, {__mode = "k"}),
+		origBackdrops = setmetatable({}, {__mode = "k"}),
+		origInk = setmetatable({}, {__mode = "k"}),
+		inkHooked = setmetatable({}, {__mode = "k"}),
+		inkBusy = setmetatable({}, {__mode = "k"}),
+		inkPending = false,
+		applied = false,
+		retheming = false
+	}
+
+	local THEME_KEYS = {"frame", "content", "header", "left", "right", "row", "lootRow", "rowSelected", "border"}
+	local BORDER_EDGES = {"TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge", "BottomEdge", "LeftEdge", "RightEdge"}
+	local PARCHMENT_KEYS = {"contentParchment", "headerParchment", "leftParchment", "rightParchment", "questLeftParchment", "questRightParchment"}
+	local CONTROL_KEYS = {"searchEditBox", "searchResultsFrame", "languageSelectorButton", "languageMenu", "exportButton", "bugReportButton", "bugReportWindow", "lootFilterButton", "lootFilterPageButton", "hideDungeonsButton", "homeShowAllButton", "questShareButton"}
+	local SUBFRAME_NAMES = {
+		"ForeverDungeonJournalRunTracker",
+		"ForeverDungeonJournalRunLog",
+		"ForeverDungeonJournalRunLogMenu",
+		"ForeverDungeonJournalTrackerMenu",
+		"ForeverDungeonJournalResetAsk",
+		"ForeverDungeonJournalTrackerClosedNotice",
+		"ForeverDungeonJournalSettings",
+		"FDJExportFrame",
+		"ForeverDungeonJournalQuestRowMenu",
+		"ForeverDungeonJournalCrateContents",
+		"ForeverDungeonJournalTierMenu",
+		"ForeverDungeonJournalTierSourceTip"
+	}
+	local SCROLL_NAMES = {
+		"ForeverDungeonJournalHomeScroll",
+		"ForeverDungeonJournalBossListScroll",
+		"ForeverDungeonJournalLootScroll",
+		"ForeverDungeonJournalQuestListScroll",
+		"ForeverDungeonJournalQuestDetailScroll"
+	}
+	local INK_CODES = {
+		["|cff6e5c40"] = "|cffa69e8c",
+		["|cffc41414"] = "|cffff4a3a"
+	}
+
+	local function IsDBReady()
+		if DMTAB == nil or DMTAB["PROFILES"] == nil then return false end
+		return DMTAB["PROFILES"][DMTAB["CURRENTPROFILE"] or "DEFAULT"] ~= nil
+	end
+
+	local function Shade(r, g, b, mult, base)
+		return DarkMode:MClamp(r * mult + base, 0, 1), DarkMode:MClamp(g * mult + base, 0, 1), DarkMode:MClamp(b * mult + base, 0, 1)
+	end
+
+	local function CloneColor(c)
+		if type(c) ~= "table" then return c end
+		return {c[1], c[2], c[3], c[4]}
+	end
+
+	local function Lum(r, g, b)
+		return 0.299 * r + 0.587 * g + 0.114 * b
+	end
+
+	local function SnapshotThemes(fdj)
+		if type(fdj.THEMES) ~= "table" then return end
+		if fdj.IsDarkMode and fdj.IsDarkMode() and getglobal("ForeverDungeonJournalFrame") then return end
+		for _, theme in pairs(fdj.THEMES) do
+			if type(theme) == "table" and not state.originals[theme] then
+				local copy = {}
+				for _, key in ipairs(THEME_KEYS) do
+					if type(theme[key]) == "table" then copy[key] = CloneColor(theme[key]) end
+				end
+
+				state.originals[theme] = copy
+			end
+		end
+	end
+
+	local function RestoreThemes(fdj)
+		if type(fdj.THEMES) ~= "table" then return end
+		local seen = {}
+		for _, theme in pairs(fdj.THEMES) do
+			local orig = type(theme) == "table" and not seen[theme] and state.originals[theme] or nil
+			if orig then
+				seen[theme] = true
+				for _, key in ipairs(THEME_KEYS) do
+					if orig[key] then theme[key] = CloneColor(orig[key]) end
+				end
+			end
+		end
+	end
+
+	local function ApplyThemes(fdj, r, g, b)
+		if type(fdj.THEMES) ~= "table" then return end
+		SnapshotThemes(fdj)
+		local fr, fg, fb = Shade(r, g, b, 0.10, 0.015)
+		local cr, cg, cb = Shade(r, g, b, 0.16, 0.025)
+		local hr, hg, hb = Shade(r, g, b, 0.22, 0.040)
+		local lr, lg, lb = Shade(r, g, b, 0.14, 0.020)
+		local wr, wg, wb = Shade(r, g, b, 0.18, 0.035)
+		local ir, ig, ib = Shade(r, g, b, 0.20, 0.040)
+		local sr, sg, sb = Shade(r, g, b, 0.32, 0.110)
+		local br, bg, bb = Shade(r, g, b, 0.55, 0.160)
+		local map = {
+			frame = {fr, fg, fb, 0.99},
+			content = {cr, cg, cb, 0.94},
+			header = {hr, hg, hb, 0.95},
+			left = {lr, lg, lb, 0.95},
+			right = {lr, lg, lb, 0.95},
+			row = {wr, wg, wb, 0.94},
+			lootRow = {ir, ig, ib, 0.95},
+			rowSelected = {sr, sg, sb, 0.96},
+			border = {br, bg, bb, 1}
+		}
+
+		local seen = {}
+		for _, theme in pairs(fdj.THEMES) do
+			if type(theme) == "table" and not seen[theme] then
+				seen[theme] = true
+				for _, key in ipairs(THEME_KEYS) do
+					local target = map[key]
+					local own = theme[key]
+					if target then
+						local a = (type(own) == "table" and own[4]) or target[4]
+						theme[key] = {target[1], target[2], target[3], a}
+					end
+				end
+			end
+		end
+	end
+
+	local function ColorBackdrop(widget, bgR, bgG, bgB, bgA, br, bg, bb, ba)
+		if not widget or DarkMode:IsForbidden(widget) or not widget.SetBackdropColor then return end
+		local orig = state.origBackdrops[widget]
+		if not orig then
+			orig = {}
+			if widget.GetBackdropColor then
+				local ok, or1, og1, ob1, oa1 = pcall(widget.GetBackdropColor, widget)
+				if ok and or1 then orig.bg = {or1, og1, ob1, oa1 or 1} end
+			end
+
+			if widget.TopEdge and widget.GetBackdropBorderColor then
+				local ok, or2, og2, ob2, oa2 = pcall(widget.GetBackdropBorderColor, widget)
+				if ok and or2 then orig.border = {or2, og2, ob2, oa2 or 1} end
+			end
+
+			state.origBackdrops[widget] = orig
+		end
+
+		if bgR ~= nil then
+			local a = bgA or (orig.bg and orig.bg[4]) or 0.98
+			pcall(widget.SetBackdropColor, widget, bgR, bgG, bgB, a)
+			if widget.TopEdge and widget.SetBackdropBorderColor and br ~= nil then
+				pcall(widget.SetBackdropBorderColor, widget, br, bg, bb, ba or 1)
+			end
+		else
+			if orig.bg then pcall(widget.SetBackdropColor, widget, orig.bg[1], orig.bg[2], orig.bg[3], orig.bg[4]) end
+			if orig.border and widget.TopEdge and widget.SetBackdropBorderColor then
+				pcall(widget.SetBackdropBorderColor, widget, orig.border[1], orig.border[2], orig.border[3], orig.border[4])
+			end
+		end
+	end
+
+	local function SetOuterBorder(frame, enabled, r, g, b)
+		if not frame or DarkMode:IsForbidden(frame) then return end
+		local desat = enabled and DarkMode:IsEnabled("DESATURATE", true) or false
+		for _, edgeKey in ipairs(BORDER_EDGES) do
+			local tex = frame[edgeKey]
+			if tex and not DarkMode:IsForbidden(tex) then DarkMode:SetTextureDesaturation(tex, "grayscale", desat) end
+		end
+
+		if frame.SetBackdropBorderColor then
+			if enabled then
+				pcall(frame.SetBackdropBorderColor, frame, r, g, b, 1)
+			else
+				pcall(frame.SetBackdropBorderColor, frame, 1, 1, 1, 1)
+			end
+		end
+	end
+
+	local function FixQuestInkColor(fs, r, g, b, a, fromHook)
+		if not fs or not r or Lum(r, g, b) >= 0.30 then
+			if fromHook and fs then state.origInk[fs] = nil end
+			return
+		end
+
+		state.origInk[fs] = {r, g, b, a}
+		state.inkBusy[fs] = true
+		local lr, lg, lb
+		if b > r + 0.2 and b > g + 0.2 then
+			lr, lg, lb = 0.52, 0.64, 1.00
+		else
+			local k = 0.90 - Lum(r, g, b) * 0.55
+			lr, lg, lb = k, k * 0.96, k * 0.90
+		end
+
+		pcall(fs.SetTextColor, fs, lr, lg, lb, a or 1)
+		state.inkBusy[fs] = nil
+	end
+
+	local function FixQuestInkText(fs, text)
+		if type(text) ~= "string" or DarkMode:IsSecret(text) or not text:find("|c", 1, true) then return end
+		local swapped = text
+		for from, to in pairs(INK_CODES) do
+			if swapped:find(from, 1, true) then swapped = swapped:gsub(from:gsub("|", "%%|"), to) end
+		end
+
+		if swapped == text then return end
+		state.inkBusy[fs] = true
+		pcall(fs.SetText, fs, swapped)
+		state.inkBusy[fs] = nil
+	end
+
+	local function ShouldFixQuestInk(fdj)
+		if not state.applied then return false end
+		if fdj and fdj.IsDarkMode and fdj.IsDarkMode() then return false end
+		return true
+	end
+
+	local function FollowQuestInk(fdj, fs)
+		if state.inkHooked[fs] then return end
+		state.inkHooked[fs] = true
+		hooksecurefunc(fs, "SetTextColor", function(sel, r, g, b, a)
+			if state.inkBusy[sel] then return end
+			if ShouldFixQuestInk(fdj) then
+				FixQuestInkColor(sel, r, g, b, a, true)
+			else
+				state.origInk[sel] = nil
+			end
+		end)
+		hooksecurefunc(fs, "SetText", function(sel, text)
+			if state.inkBusy[sel] or not ShouldFixQuestInk(fdj) then return end
+			FixQuestInkText(sel, text)
+		end)
+	end
+
+	local SweepQuestInk
+	SweepQuestInk = function(fdj, root)
+		if not root or DarkMode:IsForbidden(root) or not root.GetRegions then return end
+		for _, region in ipairs({root:GetRegions()}) do
+			if region and not DarkMode:IsForbidden(region) and region.GetObjectType and region:GetObjectType() == "FontString" then
+				FollowQuestInk(fdj, region)
+				if ShouldFixQuestInk(fdj) then
+					local okC, r, g, b, a = pcall(region.GetTextColor, region)
+					if okC then FixQuestInkColor(region, r, g, b, a, false) end
+					local okT, text = pcall(region.GetText, region)
+					if okT then FixQuestInkText(region, text) end
+				end
+			end
+		end
+
+		if root.GetChildren then
+			for _, child in ipairs({root:GetChildren()}) do
+				SweepQuestInk(fdj, child)
+			end
+		end
+	end
+
+	local function SweepQuestInkSoon(fdj, frame)
+		if state.inkPending then return end
+		state.inkPending = true
+		local run = function()
+			state.inkPending = false
+			if frame and frame.questTextInset and ShouldFixQuestInk(fdj) then SweepQuestInk(fdj, frame.questTextInset) end
+		end
+
+		if C_Timer and C_Timer.After then
+			C_Timer.After(0, run)
+		else
+			run()
+		end
+	end
+
+	local function RestoreQuestInk()
+		for fs, ink in pairs(state.origInk) do
+			state.origInk[fs] = nil
+			if fs and not DarkMode:IsForbidden(fs) and fs.SetTextColor then
+				state.inkBusy[fs] = true
+				pcall(fs.SetTextColor, fs, ink[1], ink[2], ink[3], ink[4] or 1)
+				state.inkBusy[fs] = nil
+			end
+		end
+	end
+
+	local function RegisterScrollBar(scrollFrame)
+		if not scrollFrame or DarkMode:IsForbidden(scrollFrame) then return end
+		local sb = scrollFrame.ScrollBar or (scrollFrame.GetName and scrollFrame:GetName() and getglobal(scrollFrame:GetName() .. "ScrollBar"))
+		if sb and not DarkMode:IsForbidden(sb) and not state.hooked[sb] then
+			state.hooked[sb] = true
+			DarkMode:FindTextures(sb, "addons")
+		end
+	end
+
+	local function ApplyFDJHome(fdj, frame, r, g, b)
+		if not frame or DarkMode:IsForbidden(frame) then return end
+		if r == nil then r, g, b = DarkMode:GetTypeColor("addons") end
+		local enabled = r ~= nil and g ~= nil and b ~= nil
+		if enabled then
+			local cr, cg, cb = Shade(r, g, b, 0.16, 0.025)
+			local br, bg, bb = Shade(r, g, b, 0.55, 0.160)
+			if frame.homePanel and not (fdj.IsForeverOnly and fdj.IsForeverOnly()) then
+				frame.homePanel:SetBackdropColor(cr, cg, cb, 0.97)
+				frame.homePanel:SetBackdropBorderColor(br, bg, bb, 1)
+				if frame.homeParchment then frame.homeParchment:SetAlpha(0.03) end
+			end
+
+			if frame.homeLine then frame.homeLine:SetColorTexture(br, bg, bb, 0.65) end
+		else
+			if frame.homeLine then frame.homeLine:SetColorTexture(0.48, 0.34, 0.16, 0.75) end
+		end
+	end
+
+	local function HookQuestInkSources(fdj, frame)
+		if state.hooked[frame.questTextInset] then return end
+		state.hooked[frame.questTextInset] = true
+		for _, fsKey in ipairs({"questDetailText", "noQuestMessage", "selectedQuestName"}) do
+			local fs = frame[fsKey]
+			if fs then
+				hooksecurefunc(fs, "SetText", function()
+					if ShouldFixQuestInk(fdj) then SweepQuestInkSoon(fdj, frame) end
+				end)
+			end
+		end
+	end
+
+	local function ColorLootFilterMenu(menu, pr, pg, pb, br, bg, bb)
+		if not menu then return end
+		ColorBackdrop(menu, pr, pg, pb, nil, br, bg, bb, 1)
+		if not menu.GetChildren then return end
+		for _, child in ipairs({menu:GetChildren()}) do
+			if child and child.SetBackdropColor and child.TopEdge then ColorBackdrop(child, pr, pg, pb, nil, br, bg, bb, 1) end
+		end
+	end
+
+	local function ApplyFDJMainFrame(fdj, frame)
+		if not frame or DarkMode:IsForbidden(frame) then return end
+		local r, g, b = DarkMode:GetTypeColor("addons")
+		local enabled = r ~= nil and g ~= nil and b ~= nil
+		SetOuterBorder(frame, enabled, r, g, b)
+		if enabled then
+			local tr, tg, tb = Shade(r, g, b, 0.12, 0.020)
+			local cr, cg, cb = Shade(r, g, b, 0.16, 0.025)
+			local lr, lg, lb = Shade(r, g, b, 0.14, 0.020)
+			local pr, pg, pb = Shade(r, g, b, 0.16, 0.030)
+			local qr, qg, qb = Shade(r, g, b, 0.16, 0.035)
+			local br, bg, bb = Shade(r, g, b, 0.55, 0.160)
+			if frame.topStrip then frame.topStrip:SetColorTexture(tr, tg, tb, 0.96) end
+			if frame.topStripLine then frame.topStripLine:SetColorTexture(br, bg, bb, 0.65) end
+			if frame.topStripBottomLine then frame.topStripBottomLine:SetColorTexture(br, bg, bb, 0.45) end
+			if frame.headerPanel and frame.headerPanel.SetBackdropBorderColor then frame.headerPanel:SetBackdropBorderColor(br, bg, bb, 1) end
+			if frame.leftPanel and frame.leftPanel.SetBackdropBorderColor then frame.leftPanel:SetBackdropBorderColor(br, bg, bb, 1) end
+			if frame.rightPanel and frame.rightPanel.SetBackdropBorderColor then frame.rightPanel:SetBackdropBorderColor(br, bg, bb, 1) end
+			ApplyFDJHome(fdj, frame, r, g, b)
+			for _, key in ipairs(PARCHMENT_KEYS) do
+				if frame[key] then frame[key]:SetAlpha(0.03) end
+			end
+
+			if frame.atmosphere then frame.atmosphere:SetColorTexture(0, 0, 0, 0) end
+			if frame.dungeonBackgroundArt then frame.dungeonBackgroundArt:SetAlpha(0.08) end
+			if frame.questTextInset then
+				frame.questTextInset:SetBackdropColor(qr, qg, qb, 1)
+				frame.questTextInset:SetBackdropBorderColor(br, bg, bb, 1)
+				HookQuestInkSources(fdj, frame)
+				if ShouldFixQuestInk(fdj) then SweepQuestInk(fdj, frame.questTextInset) end
+			end
+
+			if frame.questParchment then
+				if frame.questParchment.SetDesaturated then frame.questParchment:SetDesaturated(true) end
+				frame.questParchment:SetVertexColor(qr, qg, qb, 1)
+				frame.questParchment:SetAlpha(0.30)
+			end
+
+			for _, edge in ipairs(frame.questInsetEdges or {}) do
+				edge:SetColorTexture(br, bg, bb, 0.95)
+			end
+
+			if frame.dungeonMapPanel then ColorBackdrop(frame.dungeonMapPanel, lr, lg, lb, 0.98, br, bg, bb, 1) end
+			if frame.routePanel then ColorBackdrop(frame.routePanel, cr, cg, cb, 0.98, br, bg, bb, 1) end
+			for _, key in ipairs(CONTROL_KEYS) do
+				if frame[key] then ColorBackdrop(frame[key], pr, pg, pb, nil, br, bg, bb, 1) end
+			end
+
+			for _, name in ipairs(SCROLL_NAMES) do
+				RegisterScrollBar(getglobal(name))
+			end
+
+			RegisterScrollBar(frame.routeStepScroll)
+		else
+			if frame.topStrip then frame.topStrip:SetColorTexture(0.14, 0.10, 0.055, 0.96) end
+			if frame.topStripLine then frame.topStripLine:SetColorTexture(0.68, 0.52, 0.20, 0.65) end
+			if frame.topStripBottomLine then frame.topStripBottomLine:SetColorTexture(0.68, 0.52, 0.20, 0.45) end
+			if frame.headerPanel and frame.headerPanel.SetBackdropBorderColor then frame.headerPanel:SetBackdropBorderColor(0.52, 0.33, 0.11, 1) end
+			if frame.leftPanel and frame.leftPanel.SetBackdropBorderColor then frame.leftPanel:SetBackdropBorderColor(0.39, 0.24, 0.08, 1) end
+			if frame.rightPanel and frame.rightPanel.SetBackdropBorderColor then frame.rightPanel:SetBackdropBorderColor(0.42, 0.27, 0.10, 1) end
+			ApplyFDJHome(fdj, frame, nil, nil, nil)
+			if not (fdj.IsDarkMode and fdj.IsDarkMode()) then
+				RestoreQuestInk()
+				if frame.questParchment and frame.questParchment.SetDesaturated then frame.questParchment:SetDesaturated(false) end
+			end
+
+			if frame.dungeonMapPanel then ColorBackdrop(frame.dungeonMapPanel) end
+			if frame.routePanel then ColorBackdrop(frame.routePanel) end
+			for _, key in ipairs(CONTROL_KEYS) do
+				if frame[key] then ColorBackdrop(frame[key]) end
+			end
+		end
+	end
+
+	local function ApplyFDJSubFrames()
+		local r, g, b = DarkMode:GetTypeColor("addons")
+		local enabled = r ~= nil and g ~= nil and b ~= nil
+		local pr, pg, pb, br, bg, bb
+		if enabled then
+			pr, pg, pb = Shade(r, g, b, 0.16, 0.030)
+			br, bg, bb = Shade(r, g, b, 0.55, 0.160)
+		end
+
+		local lf = getglobal("ForeverDungeonJournalLootFilter")
+		if lf and not DarkMode:IsForbidden(lf) then
+			ColorBackdrop(lf, pr, pg, pb, nil, br, bg, bb, 1)
+			for _, holderKey in ipairs({"armor", "weapon", "resist", "schoolArrow", "wskillArrow"}) do
+				local holder = lf[holderKey]
+				if holder then ColorLootFilterMenu(holder.menu, pr, pg, pb, br, bg, bb) end
+			end
+
+			for _, boxName in ipairs({"ForeverDungeonJournalLootFilterMinLevel", "ForeverDungeonJournalLootFilterMaxLevel"}) do
+				local box = getglobal(boxName)
+				if box and not DarkMode:IsForbidden(box) and not state.hooked[box] then
+					state.hooked[box] = true
+					DarkMode:FindTextures(box, "addons")
+				end
+			end
+		end
+
+		local mainFrame = getglobal("ForeverDungeonJournalFrame")
+		if mainFrame and not DarkMode:IsForbidden(mainFrame) and mainFrame.bugReportWindow then
+			ColorBackdrop(mainFrame.bugReportWindow, pr, pg, pb, nil, br, bg, bb, 1)
+		end
+
+		for _, name in ipairs(SUBFRAME_NAMES) do
+			local sub = getglobal(name)
+			if sub and not DarkMode:IsForbidden(sub) then
+				ColorBackdrop(sub, pr, pg, pb, nil, br, bg, bb, 1)
+				if sub.fdjNine and not DarkMode:IsForbidden(sub.fdjNine) and not state.hooked[sub.fdjNine] then
+					state.hooked[sub.fdjNine] = true
+					DarkMode:FindTextures(sub.fdjNine, "addons")
+				end
+			end
+		end
+
+		local notice = getglobal("ForeverDungeonJournalNotice")
+		if notice and not DarkMode:IsForbidden(notice) then
+			SetOuterBorder(notice, enabled, r, g, b)
+		end
+	end
+
+	local function InstallFDJHooks(fdj)
+		if state.hooked[fdj] then return end
+		state.hooked[fdj] = true
+		SnapshotThemes(fdj)
+		if type(fdj.SetDarkMode) == "function" then
+			local origSetDarkMode = fdj.SetDarkMode
+			fdj.SetDarkMode = function(...)
+				if state.applied and not (fdj.IsDarkMode and fdj.IsDarkMode()) then RestoreThemes(fdj) end
+				origSetDarkMode(...)
+				if not (fdj.IsDarkMode and fdj.IsDarkMode()) then SnapshotThemes(fdj) end
+			end
+		end
+
+		if type(fdj.DarkModeThemes) == "function" then
+			hooksecurefunc(fdj, "DarkModeThemes", function()
+				if state.retheming or not IsDBReady() then return end
+				local r, g, b = DarkMode:GetTypeColor("addons")
+				if r ~= nil and g ~= nil and b ~= nil then ApplyThemes(fdj, r, g, b) end
+			end)
+		end
+
+		if type(fdj.ApplyDarkMode) == "function" then
+			hooksecurefunc(fdj, "ApplyDarkMode", function(frame)
+				if state.retheming or not IsDBReady() then return end
+				if state.applied or DarkMode:GetTypeColor("addons") ~= nil then ApplyFDJMainFrame(fdj, frame) end
+			end)
+		end
+
+		if type(fdj.ApplyDarkHome) == "function" then
+			hooksecurefunc(fdj, "ApplyDarkHome", function(frame)
+				if state.retheming or not IsDBReady() then return end
+				if state.applied or DarkMode:GetTypeColor("addons") ~= nil then ApplyFDJHome(fdj, frame) end
+			end)
+		end
+
+		for _, fnName in ipairs({"ToggleLootFilterWindow", "ToggleBugReportWindow", "ToggleRunLog", "RefreshRunLog", "ToggleSettingsPanel", "ShowExportDialog", "ShowUpdateNotice"}) do
+			if type(fdj[fnName]) == "function" then
+				hooksecurefunc(fdj, fnName, function()
+					if not IsDBReady() then return end
+					ApplyFDJSubFrames()
+					DarkMode:UpdateWindowButtons()
+				end)
+			end
+		end
+
+		if type(fdj.UpdateRunTracker) == "function" then
+			hooksecurefunc(fdj, "UpdateRunTracker", function()
+				if not IsDBReady() then return end
+				local tracker = getglobal("ForeverDungeonJournalRunTracker")
+				if tracker and not state.origBackdrops[tracker] then
+					ApplyFDJSubFrames()
+					DarkMode:UpdateWindowButtons()
+				end
+			end)
+		end
+	end
+
+	function DarkMode:UpdateForeverDungeonJournal()
+		local fdj = getglobal("ForeverDungeonJournal_NS")
+		if type(fdj) ~= "table" then return end
+		InstallFDJHooks(fdj)
+		if not IsDBReady() then return end
+		local r, g, b = DarkMode:GetTypeColor("addons")
+		local frame = getglobal("ForeverDungeonJournalFrame")
+		if r ~= nil and g ~= nil and b ~= nil then
+			state.applied = true
+			ApplyThemes(fdj, r, g, b)
+			state.retheming = true
+			if type(fdj.RefreshLook) == "function" then pcall(fdj.RefreshLook) end
+			state.retheming = false
+			if frame then ApplyFDJMainFrame(fdj, frame) end
+			ApplyFDJSubFrames()
+		elseif state.applied then
+			state.applied = false
+			state.retheming = true
+			if fdj.IsDarkMode and fdj.IsDarkMode() then
+				if type(fdj.DarkModeRetheme) == "function" then pcall(fdj.DarkModeRetheme) end
+			else
+				RestoreThemes(fdj)
+				if type(fdj.RefreshLook) == "function" then pcall(fdj.RefreshLook) end
+			end
+
+			state.retheming = false
+			if frame then ApplyFDJMainFrame(fdj, frame) end
+			ApplyFDJSubFrames()
+		end
+	end
+
+	function DarkMode:SetupForeverDungeonJournal()
+		DarkMode:UpdateForeverDungeonJournal()
+	end
+end
+
 function DarkMode:ColorDamageMeterWindow(window)
 	if not window or DarkMode:IsForbidden(window) then return end
 	dmDamageMeter.windows[window] = true
@@ -5927,6 +6512,7 @@ function DarkMode:Event(event, ...)
 				DarkMode:UpdateSpellDarkening(true)
 				DarkMode:SetupThreatMeter()
 				DarkMode:SetupImproveAnySkillBars()
+				DarkMode:SetupForeverDungeonJournal()
 				DarkMode:SetupTrufiGCD()
 				DarkMode:After(0.05, function()
 					DarkMode:SearchFrames()
@@ -6016,6 +6602,7 @@ function DarkMode:Event(event, ...)
 		if from == "Blizzard_GamepadActionBars" then DarkMode:After(0.1, function() DarkMode:SetupGamepadActionBars() end, "GamepadActionBars") end
 		if from == "Leatrix_Plus" then DarkMode:SetupLeatrixDestroyFrame() end
 		if from == "TrufiGCD" then DarkMode:SetupTrufiGCD() end
+		if from == "ForeverDungeonJournal" then DarkMode:SetupForeverDungeonJournal() end
 		if not DarkMode.dmTradeFrameHooked and getglobal("TradeFrame") then DarkMode:SetupTradeFrame() end
 		if InspectFrame and not inspectFound then
 			inspectFound = true
