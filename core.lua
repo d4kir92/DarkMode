@@ -1974,6 +1974,7 @@ function DarkMode:UpdateColors()
 	DarkMode:UpdateMirrorTimerBorders()
 	DarkMode:UpdateStatusTrackingBarDividers()
 	DarkMode:UpdatePetHappinessBorders()
+	DarkMode:FixTargetLevelCircleLayers()
 	DarkMode:ColorNameplates()
 	DarkMode:UpdateAuraButtonTooltip()
 	if DarkMode.UpdateTargetAuraBorders then DarkMode:UpdateTargetAuraBorders() end
@@ -4960,6 +4961,27 @@ function DarkMode:SetupTargetDragon()
 	DarkMode:UpdateTargetDragon()
 end
 
+function DarkMode:FixTargetLevelCircleLayer(frame)
+	if not frame or DarkMode:IsForbidden(frame) then return end
+	local content = frame.TargetFrameContent
+	local main = content and content.TargetFrameContentMain
+	local context = content and content.TargetFrameContentContextual
+	local circle = main and main.LevelBackgroundCircle
+	local pvp = context and context.PvpBackgroundIcon
+	if not circle or not pvp or DarkMode:IsForbidden(circle) or DarkMode:IsForbidden(pvp) then return end
+	if not circle.GetDrawLayer or not circle.SetDrawLayer or not pvp.GetDrawLayer then return end
+	local okCircle, circleLayer, circleSub = pcall(circle.GetDrawLayer, circle)
+	local okPvp, pvpLayer, pvpSub = pcall(pvp.GetDrawLayer, pvp)
+	if not okCircle or not okPvp then return end
+	if DarkMode:IsSecret(circleLayer) or DarkMode:IsSecret(circleSub) or DarkMode:IsSecret(pvpLayer) or DarkMode:IsSecret(pvpSub) then return end
+	if circleLayer == "OVERLAY" and pvpLayer == "OVERLAY" and (circleSub or 0) >= (pvpSub or 0) then pcall(circle.SetDrawLayer, circle, "OVERLAY", math.max((pvpSub or 0) - 1, -8)) end
+end
+
+function DarkMode:FixTargetLevelCircleLayers()
+	DarkMode:FixTargetLevelCircleLayer(TargetFrame)
+	DarkMode:FixTargetLevelCircleLayer(FocusFrame)
+end
+
 function DarkMode:LeatrixChainCoords(path, ...)
 	local coords = {...}
 	if type(path) == "string" and path:lower():find("leatrix_plus") then
@@ -5628,6 +5650,7 @@ function DarkMode:Event(event, ...)
 			else
 				if TargetFrame and TargetFrame.TargetFrameContainer and TargetFrame.TargetFrameContainer.BossPortraitFrameTexture then DarkMode:UpdateColor(TargetFrame.TargetFrameContainer.BossPortraitFrameTexture, "ufdr") end
 				if FocusFrame and FocusFrame.TargetFrameContainer and FocusFrame.TargetFrameContainer.BossPortraitFrameTexture then DarkMode:UpdateColor(FocusFrame.TargetFrameContainer.BossPortraitFrameTexture, "ufdr") end
+				DarkMode:FixTargetLevelCircleLayers()
 				for x, name in pairs({"Player", "Target", "Focus", "TargetFrameToT", "FocusFrameToT"}) do
 					local healthbar = DarkMode:GetFrameByName(name .. "Frame.TargetFrameContent.TargetFrameContentMain.HealthBarsContainer.HealthBar")
 					if healthbar and healthbar.HealthBarTexture then
