@@ -308,15 +308,26 @@ function DarkMode:UpdateSpellBook()
 	DarkMode:FindTexts(PlayerSpellsFrame.SpellBookFrame.PagedSpellsFrame.PagingControls, "sb")
 end
 
-function DarkMode:ColorCharacterBorders(frame, depth)
-	depth = depth or 0
-	if frame == nil or depth > 10 or DarkMode:IsForbidden(frame) then return end
-	DarkMode:ForeachRegions(frame, function(region)
-		if DarkMode:IsForbidden(region) or not region.GetAtlas then return end
-		local atlas = region:GetAtlas()
-		if type(atlas) == "string" and not DarkMode:IsSecret(atlas) and DarkMode.CharacterBorderAtlases[atlas] then DarkMode:UpdateColor(region, "frames") end
-	end, "CharacterBorders")
-	DarkMode:ForeachChildren(frame, function(child) DarkMode:ColorCharacterBorders(child, depth + 1) end, "CharacterBorders")
+do
+	local dmCharacterBordersHooked = setmetatable({}, {__mode = "k"})
+
+	function DarkMode:ColorCharacterBorders(frame, depth)
+		depth = depth or 0
+		if frame == nil or depth > 10 or DarkMode:IsForbidden(frame) then return end
+		DarkMode:ForeachRegions(frame, function(region)
+			if DarkMode:IsForbidden(region) or not region.GetAtlas then return end
+			local atlas = region:GetAtlas()
+			if type(atlas) == "string" and not DarkMode:IsSecret(atlas) and DarkMode.CharacterBorderAtlases[atlas] then DarkMode:UpdateColor(region, "frames") end
+		end, "CharacterBorders")
+		DarkMode:ForeachChildren(frame, function(child) DarkMode:ColorCharacterBorders(child, depth + 1) end, "CharacterBorders")
+	end
+
+	function DarkMode:HookCharacterBorders(frame)
+		if frame == nil or not DarkMode:IsForever() or DarkMode:IsForbidden(frame) or dmCharacterBordersHooked[frame] then return end
+		dmCharacterBordersHooked[frame] = true
+		frame:HookScript("OnShow", function(sel) DarkMode:ColorCharacterBorders(sel) end)
+		if frame:IsVisible() then DarkMode:ColorCharacterBorders(frame) end
+	end
 end
 
 function DarkMode:CheckLateFrames()
@@ -350,11 +361,8 @@ function DarkMode:CheckLateFrames()
 		end
 	end
 
-	if CharacterFrame and DarkMode:IsForever() and not CharacterFrame.dmBordersHooked then
-		CharacterFrame.dmBordersHooked = true
-		CharacterFrame:HookScript("OnShow", function(frame) DarkMode:ColorCharacterBorders(frame) end)
-		if CharacterFrame:IsVisible() then DarkMode:ColorCharacterBorders(CharacterFrame) end
-	end
+	DarkMode:HookCharacterBorders(CharacterFrame)
+	DarkMode:HookCharacterBorders(InspectFrame)
 	local MiniMapTrackingBorder = getglobal("MiniMapTrackingBorder")
 	if not foundMinimapTracking and MiniMapTrackingBorder then
 		foundMinimapTracking = true
@@ -6904,6 +6912,7 @@ function DarkMode:Event(event, ...)
 		if not DarkMode.dmTradeFrameHooked and getglobal("TradeFrame") then DarkMode:SetupTradeFrame() end
 		if InspectFrame and not inspectFound then
 			inspectFound = true
+			DarkMode:HookCharacterBorders(InspectFrame)
 			DarkMode:After(0.1, function()
 				if InspectModelFrame then DarkMode:FindTextures(InspectModelFrame, "frames") end
 				if InspectMainHandSlot then
