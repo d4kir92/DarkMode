@@ -6176,6 +6176,9 @@ function DarkMode:ColorGamepadButtons(frame, depth)
 		if frame.Border and frame.Border.SetVertexColor then DarkMode:LockColorType(frame.Border, "actionbuttons") end
 	end
 
+	if frame.LeftShoulderBackground then DarkMode:LockColorType(frame.LeftShoulderBackground, "actionbuttons") end
+	if frame.RightShoulderBackground then DarkMode:LockColorType(frame.RightShoulderBackground, "actionbuttons") end
+
 	if frame.GetChildren then
 		for _, child in ipairs({frame:GetChildren()}) do
 			DarkMode:ColorGamepadButtons(child, depth + 1)
